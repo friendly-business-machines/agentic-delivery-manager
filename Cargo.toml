@@ -1,0 +1,30 @@
+[package]
+name = "agentic-delivery-manager"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+description = "Repository-defined agentic delivery factories"
+publish = false
+
+[lib]
+name = "agentic_delivery_manager"
+path = "src/lib.rs"
+
+[[bin]]
+name = "adm"
+path = "src/main.rs"
+
+[dependencies]
+monty = "=1.5.0"
+monty-types = "=1.5.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+toml = "0.9"
+sha2 = "0.11"
+ruff_python_ast = "=0.0.14"
+ruff_python_parser = "=0.0.14"
+ruff_text_size = "=0.0.14"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,3 @@
+id: developer
+harness: pi
+instructions_file: ../prompts/developer.md

@@ -1,0 +1,25 @@
+{
+  "workflow": "proposal-delivery",
+  "entry": "pick_task",
+  "nodes": {
+    "assess": "agent", "blocked": "terminal", "checked": "join", "checks": "fork",
+    "finish_proposal": "agent", "implement": "agent", "integrate": "agent", "no_ready": "human",
+    "pick_task": "agent", "proposal_done": "terminal", "record_task": "agent", "review": "agent",
+    "rework_limit": "human", "test": "command"
+  },
+  "routes": {
+    "assess.accepted": "integrate", "assess.rework": "implement",
+    "finish_proposal.recorded": "proposal_done", "implement.ready": "checks",
+    "integrate.blocked": "rework_limit", "integrate.integrated": "record_task",
+    "no_ready.check_again": "pick_task", "no_ready.stop": "blocked",
+    "pick_task.complete": "finish_proposal", "pick_task.ready": "implement", "pick_task.waiting": "no_ready",
+    "record_task.recorded": "pick_task", "review.approved": "checked", "review.needs_changes": "checked",
+    "rework_limit.rework": "implement", "rework_limit.stop": "blocked",
+    "test.exited_nonzero": "checked", "test.exited_zero": "checked", "test.launch_error": "checked"
+  },
+  "agent_skills": {"coordinator": [], "developer": [], "reviewer": ["code-review"]},
+  "sessions": {"assess": "fresh", "finish_proposal": "fresh", "implement": "reuse_task", "integrate": "reuse_task", "pick_task": "fresh", "record_task": "fresh", "review": "fresh"},
+  "rework": {"max_traversals": 3, "scope": "task", "on_limit": "rework_limit"},
+  "runtime": {"seconds": 7200, "count_human_wait": false},
+  "selected_skills": ["code-review"]
+}

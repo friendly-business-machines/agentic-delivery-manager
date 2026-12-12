@@ -1,0 +1,3 @@
+id: coordinator
+harness: pi
+instructions_file: ../prompts/coordinator.md

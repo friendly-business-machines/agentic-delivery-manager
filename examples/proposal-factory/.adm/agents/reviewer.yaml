@@ -1,0 +1,5 @@
+id: reviewer
+harness: pi
+instructions_file: ../prompts/reviewer.md
+skills:
+  - code-review
