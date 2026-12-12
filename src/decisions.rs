@@ -1,5 +1,6 @@
 //! Side-effect-free decisions over supplied facts, not an execution engine.
 use crate::model::{Context, Node, TerminalResult, Workflow};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,11 +62,86 @@ pub struct ExecutionContext<'a> {
     pub task: Option<&'a str>,
 }
 type CounterKey = (String, String, String, String, Context, String);
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CounterRecord {
+    pub run: String,
+    pub workflow: String,
+    pub source: String,
+    pub outcome: String,
+    pub scope: Context,
+    pub identity: String,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct TraversalCounts {
     values: BTreeMap<CounterKey, u64>,
 }
 impl TraversalCounts {
+    pub fn records(&self) -> Vec<CounterRecord> {
+        self.values
+            .iter()
+            .map(
+                |((run, workflow, source, outcome, scope, identity), count)| CounterRecord {
+                    run: run.clone(),
+                    workflow: workflow.clone(),
+                    source: source.clone(),
+                    outcome: outcome.clone(),
+                    scope: *scope,
+                    identity: identity.clone(),
+                    count: *count,
+                },
+            )
+            .collect()
+    }
+
+    pub fn restore<'a>(
+        records: &[CounterRecord],
+        graphs: impl IntoIterator<Item = &'a Workflow>,
+    ) -> std::result::Result<Self, String> {
+        let graphs: BTreeMap<_, _> = graphs.into_iter().map(|g| (g.id.as_str(), g)).collect();
+        let mut values = BTreeMap::new();
+        for record in records {
+            if record.run.trim().is_empty()
+                || record.identity.trim().is_empty()
+                || record.count == 0
+            {
+                return Err("invalid counter identity or zero count".into());
+            }
+            let graph = graphs
+                .get(record.workflow.as_str())
+                .ok_or("unknown counter workflow")?;
+            let route = graph
+                .routes
+                .iter()
+                .find(|r| r.source == record.source && r.outcome == record.outcome)
+                .ok_or("unknown counter route")?;
+            let max = route.max_traversals.ok_or("counter on uncapped route")?;
+            let scope = route.limit_scope.unwrap_or(
+                graph
+                    .node(&record.source)
+                    .ok_or("unknown counter node")?
+                    .context(),
+            );
+            if record.scope != scope || record.count > max {
+                return Err("counter scope or allowance is inconsistent".into());
+            }
+            let key = (
+                record.run.clone(),
+                record.workflow.clone(),
+                record.source.clone(),
+                record.outcome.clone(),
+                record.scope,
+                record.identity.clone(),
+            );
+            if values.insert(key, record.count).is_some() {
+                return Err("duplicate counter record".into());
+            }
+        }
+        Ok(Self { values })
+    }
+
     pub fn take(
         &mut self,
         graph: &Workflow,

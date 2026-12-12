@@ -1,0 +1,111 @@
+# Delivery roadmap
+
+This records the high-level sequence agreed after the first delivery. It is a planning guide, not authorization to implement every stage. Each stage needs its own OpenSpec proposal, review, implementation authorization, verification, and archive. Large stages may be split into smaller changes during planning.
+
+## 0. Factory definitions and validation — delivered
+
+Delivered in commit `0c7fd69` and archived as `define-factory-configuration`:
+
+- Convention-discovered settings, agents, prompts, workflows, helpers, and explicitly selected skills.
+- Direct Monty definition evaluation into an owned Rust graph.
+- Graph validation, pure decisions, deterministic snapshots, and fingerprints.
+- Offline validation CLI, documentation, example factory, and regression tests.
+
+That first slice is not a delivery executor. Its completed contracts live in [factory configuration](../openspec/specs/factory-configuration/spec.md) and [workflow definition](../openspec/specs/workflow-definition/spec.md).
+
+## 1. Rust delivery runner and durable local state — implemented, verified, archived
+
+Archived as [2026-12-12-add-delivery-runner](../openspec/changes/archive/2026-12-12-add-delivery-runner/)
+after separately authorized implementation, verification, and correction of both critical
+stop/recovery findings. All 28 tasks are complete; the new [delivery execution](../openspec/specs/delivery-execution/spec.md)
+and [local run state](../openspec/specs/local-run-state/spec.md) contracts are synced.
+
+Implemented execution-state contract:
+
+- Frozen configuration for a proposal and explicit run, proposal, task, node-visit, and parallel-round identities.
+- Rust/Tokio graph execution, loops, structured parallel branches, joins, and pending human decisions.
+- Durable progress, scoped traversal counters, workflow runtime accounting, and explicit pause reasons.
+- Graceful shutdown, cancellation coordination, and restart in the same surviving environment without blindly repeating completed or uncertain work.
+- Fake adapters for deterministic execution, persistence, interruption, and restart tests.
+
+This slice keeps live Pi, actual command execution and interactive human adapters, Beads coordination, Git worktrees, configuration-update operations, and a TUI out. Fake adapters must not silently turn into production integrations. Local persistence is not distributed ownership, and persisted intent does not prove an external operation happened exactly once.
+
+### Confirmed runtime-accounting policy
+
+The user confirmed both policies while planning the runner:
+
+1. Exclude explicit administrative pauses and ADM shutdown/restart downtime from the workflow runtime budget.
+2. Continue the workflow clock when a human-input branch waits but another branch is still working. With the default human-wait exclusion, suspend it for human-only waiting rather than letting one waiting branch hide the runtime of its siblings.
+
+The definition describes one workflow duration, not summed branch durations, and
+`count_human_wait = true` includes human-only waiting. Implemented pause acknowledgement
+requires quiescence and a committed checkpoint; cancellation delay is chargeable. Effective
+pause mode survives replacement-controller inspection. Consumed duration and once-only
+expiry/handler state survive restart; unmeasured crash tails are disclosed, not guessed
+from wall time.
+
+### Verified implementation evidence
+
+- Single Tokio state owner, bounded channels/in-flight operations, explicit task/session
+  isolation, prescribed transitions, nested rounds, and no Python execution scheduler.
+- Pinned bundled SQLite with transactions, foreign keys, WAL/full synchronous commits,
+  private paths, OS writer lock/epochs, revision checks, and read-only inspection.
+- An owned native storage thread per open writer avoids occupying Tokio's finite blocking
+  pool while the controller lives; callers still bound the number of open stores.
+- Evidence-based reconciliation and before/during/after-commit failure tests; no blind
+  command retry, global ownership claim, or exactly-once external-effects promise.
+- Verification corrections preempt stalled inspectors before suspension (including storage
+  failure), retain real quiescence barriers, and preserve automatic cap pauses through
+  repeated crashes during reconciliation without implicitly resuming siblings.
+- All 55 delta scenarios map to executable tests, with archive-safe coverage checks.
+  The integrated fixture matches logical traces at intent/start/receipt/join/pause/handler
+  boundaries while separately disclosing expected epoch/revision/uncertainty differences.
+- Formatting, Clippy, all-target checks/tests, strict active/main OpenSpec validation, and
+  the existing example validator pass. CLI sentinels prove no run-store or delivery side
+  effects and reject an unsupported `run` command.
+
+See [runner usage and timing](delivery-runner.md), [local state/recovery](local-run-state.md),
+and the [scenario checklist](runner-scenario-coverage.md). The detailed storage/API/default
+choices are implementation choices from this change, not additional product decisions
+retroactively attributed to the earlier timer-policy confirmation.
+
+## 2. Execution adapters — next planning stage, not started
+
+- Pi first behind a pluggable harness interface.
+- Exactly the skills selected for each agent, without granting permissions implicitly.
+- Real command execution and human-input interaction.
+- Fresh sessions on new visits by default, task-local reuse when configured, preserved interrupted sessions, and bounded transient connection recovery.
+- No automatic command retries; repetition requires an explicit workflow route.
+
+Real adapter implementation does not by itself establish that production proposal delivery is safe or fully integrated.
+
+## 3. Beads coordination
+
+- Proposal/task selection, explicit dependencies, and ready/waiting/complete distinctions.
+- Bind live Beads selection/ownership to the runner's explicit branch-local task-context port.
+- Explicit task and proposal completion at factory-prescribed steps.
+- Ownership, heartbeats, expiry, reclaim, and stop-scheduling behavior on ownership loss.
+- Lightweight execution receipts and durable history for replacement attempts.
+
+Do not mistake a local runner lock for a Beads ownership claim or promise distributed fencing without evidence from the selected Beads integration.
+
+## 4. Repository operations and configuration updates
+
+- Common recorded Git starting revisions for parallel work.
+- Isolated writing worktrees and explicit integration/merge steps.
+- Frozen in-flight configuration, queued updates between tasks, and confirmed rework plans for forced updates.
+- Integration of runner, adapters, ownership, and repository isolation before enabling real proposal delivery.
+
+Preserve evidence and uncertainty when work is interrupted; cancellation cannot undo external effects already performed.
+
+## 5. Foreground TUI and operator experience
+
+- Interactive run status, human choices, pause/resume, and recovery visibility.
+- Confirmed graceful shutdown and a headless foreground mode.
+- No built-in detached delivery daemon.
+
+## Product constraints to preserve
+
+Python defines; Rust executes. No Python delivery scheduler or retained interpreter continuation. Agents cannot invent graph edges. Every parallel section rejoins before normal execution leaves it. Repository files and Beads records are the cross-node handoff convention, not node-output binding schemas. Successful workflow endpoints are factory-defined, not necessarily a merge or issue closure.
+
+The fuller agreed contract is preserved in the [first change's archived design](../openspec/changes/archive/2026-12-12-define-factory-configuration/design.md), especially sections 7–8. New proposals must distinguish these agreed constraints from their own proposed interfaces and unresolved choices.

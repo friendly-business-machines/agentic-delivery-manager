@@ -82,14 +82,18 @@ fn errors_have_sources_and_never_print_success() {
     );
     assert!(run(p.path(), &["--help"]).status.success());
 }
-fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    fn visit(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+fn tree(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+    fn visit(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
         for entry in fs::read_dir(dir).unwrap() {
             let p = entry.unwrap().path();
             if p.is_dir() {
+                out.insert(p.strip_prefix(root).unwrap().into(), None);
                 visit(root, &p, out);
             } else {
-                out.insert(p.strip_prefix(root).unwrap().into(), fs::read(&p).unwrap());
+                out.insert(
+                    p.strip_prefix(root).unwrap().into(),
+                    Some(fs::read(&p).unwrap()),
+                );
             }
         }
     }
@@ -97,6 +101,36 @@ fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     visit(root, root, &mut result);
     result
 }
+#[test]
+fn validation_creates_no_run_store_in_project_or_operator_state_and_has_no_run_command() {
+    let project = project();
+    let home = TempDir::new().unwrap();
+    let before_project = tree(project.path());
+    let before_home = tree(home.path());
+    for args in [["factory", "validate"].as_slice(), ["run"].as_slice()] {
+        let output = Command::new(env!("CARGO_BIN_EXE_adm"))
+            .current_dir(project.path())
+            .env("HOME", home.path())
+            .env("XDG_STATE_HOME", home.path().join("state"))
+            .env("XDG_DATA_HOME", home.path().join("data"))
+            .env("XDG_CACHE_HOME", home.path().join("cache"))
+            .args(args)
+            .output()
+            .unwrap();
+        if args[0] == "factory" {
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        } else {
+            assert_eq!(output.status.code(), Some(2));
+        }
+        assert_eq!(tree(project.path()), before_project);
+        assert_eq!(tree(home.path()), before_home);
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn validation_never_runs_commands_skill_scripts_or_external_adapters() {

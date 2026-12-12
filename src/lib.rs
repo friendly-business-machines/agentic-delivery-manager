@@ -1,12 +1,14 @@
 //! Repository-defined delivery factory loading and validation.
 //!
-//! Delivery scheduling and harness execution are separate, future layers.
+//! The runner library uses explicit ports; production execution adapters remain separate.
 
 pub mod decisions;
 pub mod diagnostic;
 pub mod evaluation;
 pub mod loader;
 pub mod model;
+pub mod run_store;
+pub mod runner;
 pub mod sources;
 pub mod validation;
 
