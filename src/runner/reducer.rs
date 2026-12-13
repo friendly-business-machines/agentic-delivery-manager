@@ -56,7 +56,12 @@ pub(super) fn request(
         .node(&visit.node)
         .ok_or("missing dispatch node")?
     {
-        Node::Agent { agent, session, .. } => {
+        Node::Agent {
+            agent,
+            session,
+            outcomes,
+            ..
+        } => {
             let definition = header
                 .factory
                 .agents
@@ -76,6 +81,7 @@ pub(super) fn request(
                 agent: agent.clone(),
                 harness: definition.harness.clone(),
                 instructions: definition.instructions.clone(),
+                outcomes: outcomes.clone(),
                 skills: selected,
                 policy: *session,
                 session: visit.session.clone().ok_or("missing session identity")?,

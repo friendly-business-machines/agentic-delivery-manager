@@ -1,0 +1,19 @@
+{
+  "type": "response",
+  "id": "fixture-state",
+  "command": "get_state",
+  "success": true,
+  "data": {
+    "model": {"provider": "provider", "id": "model", "name": "Fixture model", "api": "fixture"},
+    "thinkingLevel": "off",
+    "isStreaming": false,
+    "isCompacting": false,
+    "steeringMode": "one-at-a-time",
+    "followUpMode": "one-at-a-time",
+    "sessionFile": "/owned/sessions/session.jsonl",
+    "sessionId": "session",
+    "autoCompactionEnabled": false,
+    "messageCount": 0,
+    "pendingMessageCount": 0
+  }
+}

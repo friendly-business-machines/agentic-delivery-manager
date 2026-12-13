@@ -25,12 +25,12 @@ async fn fake_evidence_survives_controllers_and_never_guesses_from_lost_evidence
     let fake = FakeExecutor::default();
     let req = request();
     assert!(matches!(
-        fake.inspect(req.key.clone()).await.unwrap(),
+        fake.inspect(req.control()).await.unwrap(),
         Evidence::Unknown(_)
     ));
     fake.register_run(req.key.run.clone());
     assert_eq!(
-        fake.inspect(req.key.clone()).await.unwrap(),
+        fake.inspect(req.control()).await.unwrap(),
         Evidence::NeverStarted
     );
     let (events, receiver) = mpsc::channel(1);
@@ -42,14 +42,14 @@ async fn fake_evidence_survives_controllers_and_never_guesses_from_lost_evidence
     drop(receiver);
     let replacement = fake.clone();
     assert_eq!(
-        replacement.suspend(req.key.clone()).await.unwrap(),
+        replacement.suspend(req.control()).await.unwrap(),
         Evidence::Suspended
     );
     let mut resumed = req.clone();
     resumed.epoch = 2;
     let (events, mut receiver) = mpsc::channel(1);
     assert_eq!(
-        replacement.reattach(resumed, events).await.unwrap(),
+        replacement.reattach(resumed.clone(), events).await.unwrap(),
         Evidence::Running
     );
     let done = Completion::Command { exit: Some(7) };
@@ -74,13 +74,16 @@ async fn fake_evidence_survives_controllers_and_never_guesses_from_lost_evidence
         .unwrap();
     assert_eq!(completing.await.unwrap().unwrap().revision, 2);
     assert_eq!(
-        fake.inspect(req.key.clone()).await.unwrap(),
+        fake.inspect(resumed.control()).await.unwrap(),
         Evidence::Completed(done)
     );
     assert_eq!(fake.starts().len(), 1);
     assert_eq!(fake.reattachments().len(), 1);
     assert!(matches!(
-        FakeExecutor::default().inspect(req.key).await.unwrap(),
+        FakeExecutor::default()
+            .inspect(req.control())
+            .await
+            .unwrap(),
         Evidence::Unknown(_)
     ));
 }
@@ -117,6 +120,34 @@ async fn fake_reattachment_rejects_changed_payload_lineage_context_and_old_epoch
     assert_eq!(fake.starts().len(), 1);
 }
 
+#[tokio::test]
+async fn fake_owned_controls_keep_their_original_epoch_and_attempt() {
+    let fake = FakeExecutor::default();
+    let req = request();
+    fake.start(req.clone(), mpsc::channel(1).0).await.unwrap();
+    let old_stop = fake.suspend(req.control());
+    let old_inspect = fake.inspect(req.control());
+    fake.reattach(req.clone(), mpsc::channel(1).0)
+        .await
+        .unwrap();
+    assert!(old_stop.await.is_err());
+    assert!(old_inspect.await.is_err());
+    assert!(fake.suspensions().is_empty());
+    let old_stop = fake.suspend(req.control());
+    let mut next = req.clone();
+    next.epoch = 2;
+    fake.reattach(next.clone(), mpsc::channel(1).0)
+        .await
+        .unwrap();
+    assert!(old_stop.await.is_err());
+    assert!(fake.suspend(req.control()).await.is_err());
+    assert!(fake.inspections().len() <= 1);
+    assert_eq!(
+        fake.inspect(next.control()).await.unwrap(),
+        Evidence::Running
+    );
+    assert!(fake.suspensions().is_empty());
+}
 #[test]
 fn contexts_are_branch_local_and_clock_is_explicitly_controlled() {
     let contexts = FakeContexts::default();
@@ -155,13 +186,13 @@ async fn disconnected_completion_remains_inspectable_and_cancellation_can_be_del
     drop(receiver);
     fake.delay_cancellation(true);
     assert_eq!(
-        fake.suspend(req.key.clone()).await.unwrap(),
+        fake.suspend(req.control()).await.unwrap(),
         Evidence::Running
     );
     let done = Completion::Command { exit: None };
     assert!(fake.complete(&req.key, done.clone()).await.is_err());
     assert_eq!(
-        fake.inspect(req.key).await.unwrap(),
+        fake.inspect(req.control()).await.unwrap(),
         Evidence::Completed(done)
     );
 }

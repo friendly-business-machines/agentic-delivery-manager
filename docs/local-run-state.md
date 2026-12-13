@@ -2,8 +2,9 @@
 
 The store and coordinator pass fake-driven graph, clock, stop, same-environment
 recovery, and integrated acceptance tests. The [change is archived](../openspec/changes/archive/2026-12-12-add-delivery-runner/)
-after verification and stop/recovery corrections. There is no production delivery CLI
-or real adapter.
+after verification and stop/recovery corrections. There is no production delivery CLI.
+The separately constructed [live adapter library](execution-adapters.md) requires
+explicit preparation and scope authority; opening this store does not enable it.
 
 ## Explicit construction and private layout
 
@@ -38,10 +39,29 @@ Building bundled SQLite requires native C build tools; see
 
 ## Atomic records and compatibility
 
-State format 1 records a frozen factory/fingerprint, selected workflow, identities,
-current frontier, active visits/questions/rounds, counters, session references,
-runtime checkpoints/effective clock mode, writer epoch, and revision. Finished visits and round/question records
-have separate ledger rows; a transition does not rewrite all prior visit history.
+Run-store format 2 records a frozen factory/fingerprint, selected workflow,
+identities, current frontier, active visits/questions/rounds, counters, session
+references, runtime checkpoints/effective clock mode, writer epoch, and revision.
+Finished visits and round/question records have separate ledger rows; a transition
+does not rewrite all prior visit history. The frozen factory record itself retains
+format version 1. `RunView::store_version` reports the enclosing store version.
+
+Legacy run-store format 1 remains strictly readable but cannot represent the new
+explicit command-signal termination. New writable stores use format 2. Opening a
+legacy run for execution refuses until `RunStore::migrate(root, run, project,
+environment).await` is explicitly requested under exclusive local writer ownership.
+Migration atomically updates format metadata without changing frozen bytes, progress,
+receipts, counters, questions, sessions or runtime. It does not acquire a new
+execution epoch, start delivery, or create an adapter journal. Read-only inspection
+never migrates. Unsupported/corrupt input and project/environment mismatches fail
+closed. Lost migration acknowledgement requires inspection: the commit may already
+be durable. Retrying a completed migration is idempotent.
+
+Older software rejects format 2 rather than interpreting it as format 1. There is
+no automatic downgrade. Restoring a pre-migration copy is safe only when it cannot
+discard later progress or external effects; otherwise retain the compatible reader
+and obtain an explicit recovery plan. See the genuine committed-v1 fixture and
+migration fault tests in `tests/store_migration.rs`.
 
 SQLite uses WAL, full synchronous commits, and a capacity-one command queue to an
 owned native storage thread per writer. A lifetime-long worker does not occupy Tokio's
@@ -60,6 +80,71 @@ error, not a successfully created run. Do not erase recovery evidence automatica
 
 Fingerprints establish consistency, not protection against a user deliberately
 rewriting both data and fingerprint. Integrity checking is not distributed fencing.
+
+## Independent adapter evidence
+
+Explicit live preparation can create a separate private `adapter.sqlite3` and
+`adapter-writer.lock` in the existing run directory; ordinary fake use and run
+inspection do not create them. Journal format 1 is independent of run-store format
+2. Registration is permitted only before operation progress and binds the frozen
+fingerprint, run/project/environment, registration epoch and finite record limits.
+Reopening missing, corrupt or incompatible expected evidence fails; it never creates
+an empty replacement journal or silently switches unfinished fake work to live work.
+
+Journal records retain immutable request/launch digests, native session/process/scope
+identities, pre-effect admission, completion proofs and unacknowledged receipts.
+A matching generation matters: a recycled PID is not the original process. Durable
+`Running` or `Admitting` is historical evidence, not proof of the native operation's
+current status; independent inspection is still required. An intact registration
+and complete ledger can establish unstarted intent; missing/deleted evidence cannot.
+
+Pi operation records additionally retain the owned session plan, predecessor lease,
+filesystem generation witnesses, prior sealed history prefix and any quiescent
+checkpoint. The indexed session chain must match the original task/agent/lineage,
+launch authority and committed ADM session; a later holder cannot overlap unresolved
+work or reuse an unsealed conversation. File creation follows durable reservation,
+and readiness follows exclusive private materialization. Lost readiness acknowledgement
+is inspected, never repaired over an orphan. A native session file or its history
+checkpoint is not a completion receipt, never clears an effective pause, and never
+authorizes blind prompt replay. Ordinary operation rows retain record version 1;
+explicit Pi continuation uses record version 2 with at most 32 separately admitted
+attempts, each preserving its predecessor stop proof, sealed history and input.
+Old strict readers reject that variant rather than reinterpret it. The native
+session stays fixed while child/pipe generations change only after the predecessor
+is retired. Exact accepted input must survive in the restored branch; a header or
+unrelated branch is insufficient. Lost continuation acceptance remains unknown,
+including after reopen. Controller handoff claims existing immutable records and
+binds generation-affine controls before deferral; it does not create a continuation.
+
+The runner's intent and the adapter journal are separate transactions, not a
+distributed commit. A launch marker without native acceptance is uncertain. Native
+completion is journaled before delivery and remains replayable until durable runner
+acknowledgement; a queued event or lost/negative acknowledgement does not prune it.
+Completion proof must identify the native request/termination and matching quiescent
+scope. Acknowledgement is accepted only against a matching committed runner receipt.
+Faults between native completion, runner commit and journal acknowledgement can
+therefore replay an exact receipt without consuming a route twice.
+
+Per-operation revisions prevent an older inspection snapshot from replacing newer
+stop authority. Native/scope stop proof records quiescence separately from
+resumability; only joint positive continuation proof permits continuation. A
+controller epoch claim does not reopen admission. An authoritative `NeverAdmitted`
+scope plus matching native NeverStarted evidence can establish `ProvenUnstarted`,
+not merely an idle/absent process. A subsequent authorized attempt requires a new
+scope generation, retains the prior proof (at most 32 prior attempts), and keeps the
+same immutable operation/visit/context. Missing rows or an ambiguous admission marker
+do not supply this proof. Local admission tickets are permanently fenced on stop;
+a delayed old future cannot reuse a newly authorized attempt's permission.
+
+Journal defaults bound retained operations to 100,000 and each operation record to
+1 MiB; the writer queue has capacity one and an owned native thread. There is no
+retention API that evicts unresolved operations or unacknowledged receipts. Reaching
+a bound stops admission rather than deleting authoritative evidence. Bound the
+number of open journals as well as stores. Closing a journal waits for SQLite/lock
+teardown, not backend quiescence. These records contain private task/native identity
+data; credential **values** do not belong in launch bindings. Do not publish journals,
+copy live SQLite files without a consistent backup, replace one store from an older
+backup independently of the other, or treat copied files as portable execution proof.
 
 ## Writer ownership and inspection
 

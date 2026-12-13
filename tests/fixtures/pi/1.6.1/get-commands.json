@@ -1,0 +1,21 @@
+{
+  "type": "response",
+  "id": "fixture-inventory",
+  "command": "get_commands",
+  "success": true,
+  "data": {
+    "commands": [
+      {
+        "name": "skill:frozen",
+        "description": "Captured skill description",
+        "source": "skill",
+        "sourceInfo": {
+          "path": "@SELECTED_SKILL@",
+          "source": "cli",
+          "scope": "temporary",
+          "origin": "top-level"
+        }
+      }
+    ]
+  }
+}

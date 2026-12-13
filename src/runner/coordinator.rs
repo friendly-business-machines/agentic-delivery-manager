@@ -249,6 +249,7 @@ struct Actor {
 impl Actor {
     fn view(&self) -> RunView {
         RunView {
+            store_version: self.store.view().store_version,
             header: self.header.clone(),
             state: self.state.clone(),
         }
@@ -314,6 +315,17 @@ impl Actor {
         let epoch = self.state.epoch;
         let visit_id = visit.id.clone();
         let effect_key = key.clone();
+        // Bind control ownership/attempt before task queueing, not when a delayed
+        // task finally runs against a potentially replaced backend generation.
+        let control = ExecutionControl {
+            key: key.clone(),
+            epoch,
+        };
+        let bound_control = match purpose {
+            Purpose::Inspect => Some(executor.inspect(control)),
+            Purpose::Suspend => Some(executor.suspend(control)),
+            _ => None,
+        };
         let abort = self.tasks.spawn(async move {
             let result = match purpose {
                 Purpose::Start => {
@@ -326,8 +338,7 @@ impl Actor {
                         .reattach(request.expect("reattachment request"), events)
                         .await
                 }
-                Purpose::Inspect => executor.inspect(effect_key.clone()).await,
-                Purpose::Suspend => executor.suspend(effect_key.clone()).await,
+                Purpose::Inspect | Purpose::Suspend => bound_control.expect("bound control").await,
             };
             Effect {
                 key: effect_key,

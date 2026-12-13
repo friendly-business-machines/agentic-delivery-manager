@@ -17,11 +17,14 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot, watch};
 
+/// Version 2 adds explicit signal termination; FrozenRun itself remains version 1.
+pub const CURRENT_STORE_VERSION: u32 = 2;
+
 fn error(value: impl fmt::Display) -> String {
     value.to_string()
 }
 /// Strict decoding rejects duplicate object keys before typed deserialization.
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     struct Unique(serde_json::Value);
     impl<'de> Deserialize<'de> for Unique {
         fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
@@ -89,7 +92,7 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     let Unique(value) = serde_json::from_slice(bytes).map_err(error)?;
     serde_json::from_value(value).map_err(error)
 }
-fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>> {
+pub(crate) fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     serde_json::to_vec(value).map_err(error)
 }
 fn number(value: u64) -> Result<i64> {
@@ -114,7 +117,7 @@ fn private_directory(path: &Path, recursive: bool) -> Result<()> {
     }
     builder.create(path).map_err(error)
 }
-fn regular(path: &Path) -> Result<()> {
+pub(crate) fn regular(path: &Path) -> Result<()> {
     if !fs::symlink_metadata(path).map_err(error)?.is_file() {
         return Err("run-store files must be regular files, not symlinks".into());
     }
@@ -130,7 +133,7 @@ fn directory(root: &Path, run: &RunId) -> Result<PathBuf> {
         .collect();
     Ok(root.join(name))
 }
-fn checked_directory(root: &Path, run: &RunId) -> Result<PathBuf> {
+pub(crate) fn checked_directory(root: &Path, run: &RunId) -> Result<PathBuf> {
     let dir = directory(root, run)?;
     let metadata = fs::symlink_metadata(&dir).map_err(error)?;
     if !metadata.is_dir() {
@@ -154,7 +157,7 @@ fn checked_directory(root: &Path, run: &RunId) -> Result<PathBuf> {
     }
     Ok(dir)
 }
-fn new_private_file(path: &Path) -> Result<File> {
+pub(crate) fn new_private_file(path: &Path) -> Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
     #[cfg(unix)]
@@ -164,7 +167,7 @@ fn new_private_file(path: &Path) -> Result<File> {
     }
     options.open(path).map_err(error)
 }
-fn connection(path: &Path, write: bool) -> Result<Connection> {
+pub(crate) fn connection(path: &Path, write: bool) -> Result<Connection> {
     let flags = if write {
         OpenFlags::SQLITE_OPEN_READ_WRITE
     } else {
@@ -180,11 +183,11 @@ fn connection(path: &Path, write: bool) -> Result<Connection> {
     }
     Ok(db)
 }
-fn load(db: &Connection, run: &RunId) -> Result<RunView> {
+pub(crate) fn load(db: &Connection, run: &RunId) -> Result<RunView> {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .map_err(error)?;
-    if version != 1 {
+    if !matches!(version, 1 | CURRENT_STORE_VERSION) {
         return Err("unsupported run-store version".into());
     }
     let header: FrozenRun = decode(&raw_json(db, "frozen")?)?;
@@ -193,6 +196,9 @@ fn load(db: &Connection, run: &RunId) -> Result<RunView> {
         return Err("run identity mismatch".into());
     }
     let state: RunState = decode(&raw_json(db, "state")?)?;
+    for visit in state.visits.values() {
+        completion_version(version, &visit.completion)?;
+    }
     state.validate(&header)?;
     let (revision, epoch, next): (u64, u64, u64) = db
         .query_row(
@@ -220,6 +226,7 @@ fn load(db: &Connection, run: &RunId) -> Result<RunView> {
     for row in rows {
         let (id, ordinal, operation, data) = row.map_err(error)?;
         let visit: Visit = decode(&data)?;
+        completion_version(version, &visit.completion)?;
         historical_visit(&header, &visit)?;
         if id != visit.id.as_str()
             || ordinal != visit.ordinal
@@ -272,7 +279,17 @@ fn load(db: &Connection, run: &RunId) -> Result<RunView> {
             }
         }
     }
-    Ok(RunView { header, state })
+    Ok(RunView {
+        store_version: version,
+        header,
+        state,
+    })
+}
+fn completion_version(version: u32, completion: &Option<Completion>) -> Result<()> {
+    if version == 1 && matches!(completion, Some(Completion::CommandSignaled { .. })) {
+        return Err("signal termination is not supported in legacy run-store version 1".into());
+    }
+    Ok(())
 }
 fn internal_identity(text: &str, prefix: &str, next: u64) -> Result<()> {
     let number: u64 = text
@@ -527,6 +544,7 @@ fn validate_active_ledger(db: &Connection, header: &FrozenRun, state: &RunState)
 
 #[derive(Debug, Clone)]
 pub struct RunView {
+    pub store_version: u32,
     pub header: FrozenRun,
     pub state: RunState,
 }
@@ -537,7 +555,7 @@ impl RunView {
     }
 }
 #[derive(Clone)]
-pub struct CloseObserver(watch::Receiver<bool>);
+pub struct CloseObserver(pub(crate) watch::Receiver<bool>);
 impl CloseObserver {
     /// Wait for worker teardown and lock release, NOT proof of backend quiescence.
     pub async fn wait(mut self) -> Result<()> {
@@ -579,7 +597,7 @@ impl FailureInjector {
             fault,
         });
     }
-    fn take(&self, kind: &str) -> u8 {
+    pub(crate) fn take(&self, kind: &str) -> u8 {
         let mut plan = self.0.lock().unwrap();
         if plan
             .as_ref()
@@ -636,7 +654,7 @@ impl RunStore {
             drop(new_private_file(&dir.join("run.sqlite3"))?);
             let mut db = connection(&dir.join("run.sqlite3"), true)?;
             db.pragma_update(None, "journal_mode", "WAL").map_err(error)?;
-            db.execute_batch("PRAGMA user_version=1;
+            db.execute_batch("PRAGMA user_version=2;
                 CREATE TABLE frozen(id INTEGER PRIMARY KEY CHECK(id=1), data BLOB NOT NULL);
                 CREATE TABLE state(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, epoch INTEGER NOT NULL, next_sequence INTEGER NOT NULL, data BLOB NOT NULL);
                 CREATE TABLE visits(id TEXT PRIMARY KEY, ordinal INTEGER UNIQUE NOT NULL, operation TEXT UNIQUE, data BLOB NOT NULL);
@@ -649,7 +667,7 @@ impl RunStore {
             tx.execute("INSERT INTO state VALUES (1, 0, 1, ?, ?)", params![number(state.next_sequence)?, encode(&state)?]).map_err(error)?;
             tx.execute("INSERT INTO events VALUES (0, 'created')", []).map_err(error)?;
             tx.commit().map_err(error)?;
-            Ok((db, lock, RunView { header, state }))
+            Ok((db, lock, RunView { store_version: CURRENT_STORE_VERSION, header, state }))
         }).await
     }
     pub async fn open(root: &Path, run: &RunId, project: &str, environment: &str) -> Result<Self> {
@@ -668,6 +686,11 @@ impl RunStore {
             let mut reader = connection(&dir.join("run.sqlite3"), false)?;
             let tx = reader.transaction().map_err(error)?;
             let mut view = load(&tx, &run)?;
+            if view.store_version != CURRENT_STORE_VERSION {
+                return Err(
+                    "legacy run-store version requires explicit migration before writing".into(),
+                );
+            }
             tx.commit().map_err(error)?;
             drop(reader);
             if view.header.project != project || view.header.environment != environment {
@@ -693,6 +716,87 @@ impl RunStore {
             Ok((db, lock, view))
         })
         .await
+    }
+    /// Explicit metadata-only v1 -> v2 migration. Does not advance the run, acquire
+    /// a new execution epoch, construct adapters or create a native evidence journal.
+    ///
+    /// ```no_run
+    /// use agentic_delivery_manager::{run_store::RunStore, runner::records::RunId};
+    /// # async fn example(root: &std::path::Path, run: &RunId) -> Result<(), String> {
+    /// let view = RunStore::inspect(root, run).await?;
+    /// if view.store_version == 1 {
+    ///     RunStore::migrate(root, run, "project", "environment").await?;
+    /// }
+    /// let writer = RunStore::open(root, run, "project", "environment").await?;
+    /// writer.close().await?; // lock release is not backend quiescence
+    /// # Ok(()) }
+    /// ```
+    pub async fn migrate(
+        root: &Path,
+        run: &RunId,
+        project: &str,
+        environment: &str,
+    ) -> Result<RunView> {
+        Self::migrate_with_faults(root, run, project, environment, FailureInjector::default()).await
+    }
+    /// Failure-injection seam for migration acceptance tests. A lost acknowledgement
+    /// after commit is an error; inspect the durable store before deciding to retry.
+    pub async fn migrate_with_faults(
+        root: &Path,
+        run: &RunId,
+        project: &str,
+        environment: &str,
+        faults: FailureInjector,
+    ) -> Result<RunView> {
+        let dir = checked_directory(root, run)?;
+        let run = run.clone();
+        let project = project.to_owned();
+        let environment = environment.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let lock = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(dir.join("writer.lock"))
+                .map_err(error)?;
+            lock.try_lock()
+                .map_err(|e| format!("run already has a local writer: {e}"))?;
+            let mut reader = connection(&dir.join("run.sqlite3"), false)?;
+            let tx = reader.transaction().map_err(error)?;
+            let view = load(&tx, &run)?;
+            if view.header.project != project || view.header.environment != environment {
+                return Err("project/environment mismatch; migration refused".into());
+            }
+            tx.commit().map_err(error)?;
+            drop(reader);
+            if view.store_version == CURRENT_STORE_VERSION {
+                return Ok(view);
+            }
+            let fault = faults.take("migration");
+            if fault == CommitFault::Before as u8 {
+                return Err("injected failure before migration".into());
+            }
+            let mut db = connection(&dir.join("run.sqlite3"), true)?;
+            let tx = db.transaction().map_err(error)?;
+            let mut migrated = load(&tx, &run)?;
+            if migrated.store_version != 1 {
+                return Err("migration source version changed".into());
+            }
+            tx.pragma_update(None, "user_version", CURRENT_STORE_VERSION)
+                .map_err(error)?;
+            if fault == CommitFault::During as u8 {
+                return Err("injected failure during migration; rolled back".into());
+            }
+            tx.commit().map_err(error)?;
+            migrated.store_version = CURRENT_STORE_VERSION;
+            if fault == CommitFault::AfterCommit as u8 {
+                return Err(
+                    "injected lost migration acknowledgement; inspect durable state".into(),
+                );
+            }
+            Ok(migrated)
+        })
+        .await
+        .map_err(error)?
     }
     async fn worker(
         dir: PathBuf,
@@ -845,6 +949,9 @@ fn save_transaction(
     kind: &str,
     fault: u8,
 ) -> Result<(RunState, bool)> {
+    if current.store_version != CURRENT_STORE_VERSION {
+        return Err("legacy run-store version requires explicit migration before writing".into());
+    }
     if fault == CommitFault::Before as u8 {
         return Err("injected failure before transaction".into());
     }

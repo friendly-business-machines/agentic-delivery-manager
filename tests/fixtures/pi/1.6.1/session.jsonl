@@ -1,0 +1,4 @@
+{"type":"session","version":3,"id":"adm-fixture","timestamp":"2026-12-12T00:00:00.000Z","cwd":"/owned/worktree"}
+{"type":"model_change","id":"aaaaaaaa","parentId":null,"timestamp":"2026-12-12T00:00:01.000Z","provider":"provider","modelId":"model"}
+{"type":"message","id":"bbbbbbbb","parentId":"aaaaaaaa","timestamp":"2026-12-12T00:00:02.000Z","message":{"role":"user","content":"Constructed immutable ADM operation context","timestamp":1797033602000}}
+{"type":"message","id":"cccccccc","parentId":"bbbbbbbb","timestamp":"2026-12-12T00:00:03.000Z","message":{"role":"assistant","content":[{"type":"text","text":"{\"version\":1,\"run\":\"run\",\"operation\":\"operation\",\"visit\":\"visit\",\"outcome\":\"done\"}"}],"api":"fixture","provider":"provider","model":"model","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1797033603000}}

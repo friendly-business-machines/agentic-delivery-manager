@@ -69,13 +69,57 @@ and the [scenario checklist](runner-scenario-coverage.md). The detailed storage/
 choices are implementation choices from this change, not additional product decisions
 retroactively attributed to the earlier timer-policy confirmation.
 
-## 2. Execution adapters — next planning stage, not started
+## 2. Execution adapters — implemented and archived
+
+Archived change: [add-execution-adapters](../openspec/changes/archive/2026-12-13-add-execution-adapters/proposal.md),
+with a [ten-harness research matrix](../openspec/changes/archive/2026-12-13-add-execution-adapters/research.md).
+Implementation was separately authorized. The first batch targets shared adapter
+contracts, Pi RPC, real commands, and a library human-question gateway; the other
+nine harnesses remain explicit follow-on targets. The [explicit library adapters](execution-adapters.md)
+now compose Pi, literal commands and durable human input with bounded service,
+transport and joint-scope evidence. Live execution requires an embedding-provided
+execution-scope mechanism, not a permissive PID-only stop check. The independent
+[65-scenario map](adapter-scenario-coverage.md), integrated replacement/fault/pressure
+checks and offline verification pass. [Deployment smoke](pi-profile-smoke.md) is
+observed subscription-backed completion, but provider-side cancellation remains unproven;
+deployment remains uncertified. Review, main-spec sync and archive are complete.
+Git publication still requires separate authorization.
 
 - Pi first behind a pluggable harness interface.
 - Exactly the skills selected for each agent, without granting permissions implicitly.
 - Real command execution and human-input interaction.
 - Fresh sessions on new visits by default, task-local reuse when configured, preserved interrupted sessions, and bounded transient connection recovery.
 - No automatic command retries; repetition requires an explicit workflow route.
+
+### Requested harness support
+
+The requested product scope includes:
+
+- Pi.
+- Claude Code.
+- Codex.
+- GitHub Copilot CLI.
+- OpenCode.
+- [Google Antigravity CLI](https://antigravity.google/product/antigravity-cli/).
+- [Grok Build CLI/TUI](https://cursor.com/cli) (formerly Cursor CLI; one requested harness family, not two separate targets).
+- Kimi Code.
+- Qwen Code.
+- [DeepSeek Harness](https://www.deepseek.com/en/harness/) ([official repository](https://github.com/deepseek-ai/deepseek-harness)).
+
+Pi remains first in the agreed delivery sequence. This target list does not mean
+adapters are implemented or that every harness must ship in the first adapter change.
+Delivery batches, exact command/API integrations, and verified capabilities belong in
+the next reviewed OpenSpec plan. Do not infer a harness's behavior from its model provider.
+
+The [November 30, 2026 announcement](https://grok.com/news/cursor-is-now-grok-build)
+confirms that Cursor and Grok Build coding products are unified under Grok Build,
+with its terminal product using Cursor's agent harness. Legacy Cursor naming and
+supported-version compatibility need verification, not a second product entry.
+Google's linked page identifies its Antigravity terminal product. DeepSeek's linked
+page identifies its open-source harness, currently in public preview, and documents
+desktop/web surfaces; a web-launch command is not proof of a headless automation
+protocol. Verify the actual integration, session, skill, cancellation, and recovery
+capabilities of each target before specifying an adapter.
 
 Real adapter implementation does not by itself establish that production proposal delivery is safe or fully integrated.
 

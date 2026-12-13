@@ -2,6 +2,7 @@
 //!
 //! The runner library uses explicit ports; production execution adapters remain separate.
 
+pub mod adapters;
 pub mod decisions;
 pub mod diagnostic;
 pub mod evaluation;

@@ -127,14 +127,15 @@ async fn unsupported_versions_corrupt_snapshots_duplicate_keys_and_bad_frontiers
     let state = store.view().state.clone();
     store.close().await.unwrap();
     let db = Connection::open(directory.join("run.sqlite3")).unwrap();
-    db.pragma_update(None, "user_version", 2).unwrap();
+    db.pragma_update(None, "user_version", 999).unwrap();
     assert!(
         RunStore::open(root.path(), &h.run, "project", "environment")
             .await
             .unwrap_err_string()
             .contains("version")
     );
-    db.pragma_update(None, "user_version", 1).unwrap();
+    db.pragma_update(None, "user_version", CURRENT_STORE_VERSION)
+        .unwrap();
     let mut broken = h.clone();
     broken.fingerprint = "wrong".into();
     db.execute(

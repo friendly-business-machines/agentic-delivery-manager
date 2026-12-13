@@ -10,15 +10,42 @@ pub enum Decision {
     Paused(String),
     Complete(TerminalResult),
 }
+/// An actual positive native signal number, not a synthetic numeric exit code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "i32", into = "i32")]
+pub struct SignalNumber(i32);
+impl SignalNumber {
+    pub fn new(number: i32) -> Result<Self, String> {
+        if number <= 0 {
+            return Err("signal number must be positive".into());
+        }
+        Ok(Self(number))
+    }
+    pub fn get(self) -> i32 {
+        self.0
+    }
+}
+impl TryFrom<i32> for SignalNumber {
+    type Error = String;
+    fn try_from(number: i32) -> Result<Self, String> {
+        Self::new(number)
+    }
+}
+impl From<SignalNumber> for i32 {
+    fn from(signal: SignalNumber) -> Self {
+        signal.0
+    }
+}
 #[derive(Debug, Clone, Copy)]
 pub enum CommandResult {
     Exited(i32),
+    Signaled(SignalNumber),
     LaunchError,
 }
 pub fn command_outcome(result: CommandResult) -> &'static str {
     match result {
         CommandResult::Exited(0) => "exited_zero",
-        CommandResult::Exited(_) => "exited_nonzero",
+        CommandResult::Exited(_) | CommandResult::Signaled(_) => "exited_nonzero",
         CommandResult::LaunchError => "launch_error",
     }
 }

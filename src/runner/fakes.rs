@@ -78,6 +78,7 @@ pub struct FakeExecutor(Arc<Mutex<Ledger>>);
 #[derive(Default)]
 struct Ledger {
     authoritative: BTreeSet<RunId>,
+    epochs: BTreeMap<RunId, u64>,
     operations: BTreeMap<OperationKey, Operation>,
     scripts: BTreeMap<String, VecDeque<Evidence>>,
     delayed_cancellation: bool,
@@ -89,6 +90,7 @@ struct Ledger {
     suspensions: Vec<OperationKey>,
 }
 struct Operation {
+    generation: u64,
     request: DispatchRequest,
     evidence: Evidence,
     events: mpsc::Sender<Delivery>,
@@ -125,6 +127,41 @@ impl FakeExecutor {
     }
     pub fn suspensions(&self) -> Vec<OperationKey> {
         self.0.lock().unwrap().suspensions.clone()
+    }
+    fn bind_control(&self, control: &ExecutionControl) -> Result<Option<u64>> {
+        control.validate()?;
+        let mut ledger = self.0.lock().unwrap();
+        Self::epoch(&mut ledger, &control.key.run, control.epoch)?;
+        if let Some(operation) = ledger.operations.get_mut(&control.key) {
+            operation.request.epoch = control.epoch;
+            Ok(Some(operation.generation))
+        } else {
+            Ok(None)
+        }
+    }
+    fn epoch(ledger: &mut Ledger, run: &RunId, epoch: u64) -> Result<()> {
+        if epoch == 0
+            || ledger
+                .epochs
+                .get(run)
+                .is_some_and(|current| *current > epoch)
+        {
+            return Err("stale fake controller epoch".into());
+        }
+        ledger.epochs.insert(run.clone(), epoch);
+        Ok(())
+    }
+    fn check_control(
+        ledger: &Ledger,
+        control: &ExecutionControl,
+        generation: Option<u64>,
+    ) -> Result<()> {
+        if ledger.epochs.get(&control.key.run) != Some(&control.epoch)
+            || ledger.operations.get(&control.key).map(|op| op.generation) != generation
+        {
+            return Err("fake control superseded by epoch or execution generation".into());
+        }
+        Ok(())
     }
     pub fn set_evidence(&self, key: &OperationKey, evidence: Evidence) -> Result<()> {
         let mut ledger = self.0.lock().unwrap();
@@ -183,6 +220,7 @@ impl ExecutionPort for FakeExecutor {
         Box::pin(async move {
             self.start_gate().wait().await?;
             let mut ledger = self.0.lock().unwrap();
+            Self::epoch(&mut ledger, &request.key.run, request.epoch)?;
             if ledger.operations.contains_key(&request.key) {
                 return Err("fake operation already started; inspect instead of retrying".into());
             }
@@ -199,6 +237,7 @@ impl ExecutionPort for FakeExecutor {
             ledger.operations.insert(
                 request.key.clone(),
                 Operation {
+                    generation: 1,
                     request,
                     evidence: evidence.clone(),
                     events,
@@ -207,14 +246,19 @@ impl ExecutionPort for FakeExecutor {
             Ok(evidence)
         })
     }
-    fn inspect(&self, key: OperationKey) -> PortFuture<'_, Evidence> {
+    fn inspect(&self, control: ExecutionControl) -> ControlFuture {
+        let bound = self.bind_control(&control);
+        let this = self.clone();
         Box::pin(async move {
-            self.0.lock().unwrap().inspections.push(key.clone());
-            self.inspection_gate().wait().await?;
-            let ledger = self.0.lock().unwrap();
+            let generation = bound?;
+            let key = &control.key;
+            this.0.lock().unwrap().inspections.push(key.clone());
+            this.inspection_gate().wait().await?;
+            let ledger = this.0.lock().unwrap();
+            Self::check_control(&ledger, &control, generation)?;
             Ok(ledger
                 .operations
-                .get(&key)
+                .get(key)
                 .map(|o| o.evidence.clone())
                 .unwrap_or_else(|| {
                     if ledger.authoritative.contains(&key.run) {
@@ -234,6 +278,14 @@ impl ExecutionPort for FakeExecutor {
     ) -> PortFuture<'_, Evidence> {
         Box::pin(async move {
             let mut ledger = self.0.lock().unwrap();
+            if request.epoch == 0
+                || ledger
+                    .epochs
+                    .get(&request.key.run)
+                    .is_some_and(|epoch| *epoch > request.epoch)
+            {
+                return Err("stale fake controller epoch".into());
+            }
             let op = ledger
                 .operations
                 .get_mut(&request.key)
@@ -253,20 +305,30 @@ impl ExecutionPort for FakeExecutor {
             if matches!(op.evidence, Evidence::Suspended) {
                 op.evidence = Evidence::Running;
             }
+            op.generation = op
+                .generation
+                .checked_add(1)
+                .ok_or("fake execution generation exhausted")?;
             op.request = request.clone();
             op.events = events;
             let result = op.evidence.clone();
+            ledger.epochs.insert(request.key.run.clone(), request.epoch);
             ledger.reattachments.push(request);
             Ok(result)
         })
     }
-    fn suspend(&self, key: OperationKey) -> PortFuture<'_, Evidence> {
+    fn suspend(&self, control: ExecutionControl) -> ControlFuture {
+        let bound = self.bind_control(&control);
+        let this = self.clone();
         Box::pin(async move {
-            let mut ledger = self.0.lock().unwrap();
+            let generation = bound?;
+            let key = &control.key;
+            let mut ledger = this.0.lock().unwrap();
+            Self::check_control(&ledger, &control, generation)?;
             ledger.suspensions.push(key.clone());
             let delayed = ledger.delayed_cancellation;
             let authoritative = ledger.authoritative.contains(&key.run);
-            if let Some(op) = ledger.operations.get_mut(&key) {
+            if let Some(op) = ledger.operations.get_mut(key) {
                 if !delayed && !matches!(op.evidence, Evidence::Completed(_) | Evidence::Unknown(_))
                 {
                     op.evidence = Evidence::Suspended;

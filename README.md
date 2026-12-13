@@ -2,7 +2,7 @@
 
 A Rust CLI/TUI project for delivering Beads proposals through repository-defined agentic factories.
 
-**Current CLI: offline factory validation.** The Rust library also provides a Tokio runner, durable local SQLite state, and fake-driven execution/restart tests. Live harness/command/human adapters, Beads coordination, worktrees, and the TUI remain follow-on changes; there is no `adm run` command.
+**Current CLI: offline factory validation.** The Rust library also provides a Tokio runner, durable local SQLite state, and fake-driven execution/restart tests. The explicit Pi adapter library is implemented with credential-free fixture coverage; literal-argv commands and the library human gateway are implemented, with integrated replacement, fault-matrix and pressure coverage. A bounded OpenAI-subscription smoke observed completion at low thinking; cancellation remains inconclusive and deployment remains uncertified. Beads coordination, worktrees, and the TUI remain follow-on changes; there is no `adm run` command.
 
 ## Try the validator
 
@@ -55,7 +55,16 @@ The [delivery runner](docs/delivery-runner.md) advances frozen graphs through ex
 cargo test --test runner_execution
 ```
 
-The [runner coverage checklist](docs/runner-scenario-coverage.md) maps all 55 execution/state scenarios and includes uninterrupted-versus-restart traces at six boundaries. This is not production proposal delivery or an exactly-once external-effects guarantee.
+The [runner coverage checklist](docs/runner-scenario-coverage.md) maps all 55 execution/state scenarios and includes uninterrupted-versus-restart traces at six boundaries. The independent [adapter checklist](docs/adapter-scenario-coverage.md) maps all 65 adapter delta scenarios, including integrated Pi-fixture/command replacement traces. This is not production proposal delivery or an exactly-once external-effects guarantee.
+
+The separately implemented [execution adapter library](docs/execution-adapters.md)
+is archived: bounded service/transport, durable evidence, explicit preflight/authority
+and frozen-resource helpers are available. The [compiling embedding example](examples/explicit_live_preparation.rs)
+is inert by default. `PiDriver` supports the pinned Pi 1.6.1 Linux profile only with
+an explicitly supplied conformant scope and authority; deployment remains uncertified
+after the bounded partial subscription smoke. Literal-argv commands use explicit
+command authority and scope; the human gateway exposes only existing durable
+workflow questions, not a production UI. The requested harness inventory is not a claim that all ten are supported.
 
 ## Safety and scope
 
@@ -63,7 +72,7 @@ Definition loading exposes no host filesystem, environment, network, Beads, shel
 
 **Interpreter memory is intentionally uncapped.** Even package-free Python can allocate large lists or strings. These limits are not OOM/crash isolation, an OS sandbox, or a hard compilation timeout. Definition code should be reviewed before use.
 
-A structurally valid factory is not proof that it can run or that its commands are safe. There is currently no `adm run`, automatic issue pickup, production status frontend, live agent session, claim heartbeat, or delivery daemon.
+A structurally valid factory is not proof that it can run or that its commands are safe. There is currently no `adm run`, automatic issue pickup, production status frontend, automatic agent-session service, claim heartbeat, or delivery daemon.
 
 ## Development
 
@@ -76,6 +85,6 @@ cargo test --all-targets
 openspec validate --specs --strict --no-interactive
 ```
 
-The next stages and their boundaries are recorded in the [delivery roadmap](docs/roadmap.md), with execution adapters next after runner review. Each stage needs its own reviewed OpenSpec change before implementation.
+The next stages and their boundaries are recorded in the [delivery roadmap](docs/roadmap.md), with execution adapters archived and deployment still uncertified. Each later stage needs its own reviewed OpenSpec change before implementation.
 
 The broader agreed delivery contract and deferred implementation areas are preserved in `openspec/changes/archive/2026-12-12-define-factory-configuration/design.md`.

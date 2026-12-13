@@ -285,8 +285,19 @@ workflow('test','fork',[
     assert_ne!(session(&left0), session(&right));
     assert_eq!(left0.context.task, right.context.task);
     for req in [&left0, &right] {
-        if let RequestKind::Agent { skills, .. } = &req.kind {
+        if let RequestKind::Agent {
+            skills, outcomes, ..
+        } = &req.kind
+        {
             assert!(skills.is_empty());
+            assert_eq!(
+                outcomes,
+                &if req.node == "left" {
+                    vec!["again".to_owned(), "done".to_owned()]
+                } else {
+                    vec!["done".to_owned()]
+                }
+            );
         }
     }
     f.fake
@@ -1229,7 +1240,7 @@ async fn cancellation_grace_never_fabricates_a_successful_pause() {
         ));
     }
     assert_eq!(
-        f.fake.inspect(work.key.clone()).await.unwrap(),
+        f.fake.inspect(work.control()).await.unwrap(),
         Evidence::Running
     );
     f.fake.set_evidence(&work.key, Evidence::Suspended).unwrap();
@@ -1769,7 +1780,10 @@ async fn shutdown_acknowledges_only_durable_quiescence_and_released_local_owners
     assert!(matches!(stopped.state.phase, Phase::Paused));
     assert!(stopped.state.clean_checkpoint);
     assert_eq!(stopped.state.runtime.consumed, Duration::from_secs(2));
-    assert_eq!(f.fake.inspect(work.key).await.unwrap(), Evidence::Suspended);
+    assert_eq!(
+        f.fake.inspect(work.control()).await.unwrap(),
+        Evidence::Suspended
+    );
     let reopened = RunStore::open(f.root.path(), &f.header.run, "project", "environment")
         .await
         .unwrap();
@@ -2235,7 +2249,7 @@ async fn failed_quiescent_checkpoint_never_reports_a_durable_pause_and_reopen_us
         assert!(f.handle.control(Control::Pause).await.is_err());
         f.wait(|s| s.problem.is_some()).await;
         assert_eq!(
-            f.fake.inspect(original.key.clone()).await.unwrap(),
+            f.fake.inspect(original.control()).await.unwrap(),
             Evidence::Suspended
         );
         let stored = RunStore::inspect(f.root.path(), &f.header.run)

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "pi-rpc-1.6.1-v1",
+  "native_version": "1.6.1",
+  "features": {
+    "agent_settled": true,
+    "resource_provenance": true,
+    "explicit_sessions": true,
+    "clear_queue": true,
+    "abort_waits_idle": true,
+    "abort_retry": true
+  }
+}

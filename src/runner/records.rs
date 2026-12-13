@@ -234,9 +234,21 @@ pub struct Round {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Completion {
-    Agent { outcome: String },
-    Command { exit: Option<i32> },
-    Human { choice: String },
+    Agent {
+        outcome: String,
+    },
+    Command {
+        exit: Option<i32>,
+    },
+    /// An unsolicited native termination after launch. Administrative interruption
+    /// is separate adapter evidence and must not be turned into this completion.
+    CommandSignaled {
+        signal: crate::decisions::SignalNumber,
+        core_dumped: bool,
+    },
+    Human {
+        choice: String,
+    },
 }
 impl Completion {
     pub fn outcome(&self, node: &Node) -> Result<String> {
@@ -247,6 +259,12 @@ impl Completion {
                 crate::decisions::command_outcome(exit.map_or(
                     crate::decisions::CommandResult::LaunchError,
                     crate::decisions::CommandResult::Exited,
+                ))
+                .into()
+            }
+            (Self::CommandSignaled { signal, .. }, Node::Command { .. }) => {
+                crate::decisions::command_outcome(crate::decisions::CommandResult::Signaled(
+                    *signal,
                 ))
                 .into()
             }
