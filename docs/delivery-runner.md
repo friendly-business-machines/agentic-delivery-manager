@@ -5,6 +5,14 @@ archived after verification and correction of its stop/recovery findings. There 
 `adm run` command and no production harness, command, or interactive human adapter.
 Factory validation does not construct a runner or open a run database.
 
+Version-2 [issue nodes](issue-tracker-operations.md) now dispatch through explicitly
+composed direct Rust adapters for all six providers. The
+[library walkthrough](issue-runner-library.md) explains `IssueExecutionMux`,
+credentials, bindings, workspaces, and optional existing delegates. Shared fake
+conformance and integrated recovery checks pass; see
+[verification boundaries](issue-verification.md). This does not create a live
+harness adapter or configure user tools/MCP/permissions.
+
 ## Build boundary
 
 The runner pins Tokio 1.48.0 and rusqlite 0.37.0. SQLite is bundled: building

@@ -1,3 +1,4 @@
+mod issue;
 use super::{
     ports::*,
     records::*,
@@ -106,12 +107,15 @@ struct Envelope {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Purpose {
+    Prepare,
+    Publish,
     Start,
     Reattach,
     Inspect,
     Suspend,
 }
 struct Slot {
+    token: Option<TokenId>,
     key: OperationKey,
     purpose: Purpose,
     abort: AbortHandle,
@@ -122,6 +126,8 @@ struct Effect {
     epoch: u64,
     purpose: Purpose,
     result: Result<Evidence>,
+    preparation: Option<Box<(Visit, Result<super::issue_preparation::IssuePreparation>)>>,
+    publication: Option<std::result::Result<String, super::issue_files::IssueFileError>>,
 }
 
 pub struct Runner;
@@ -194,6 +200,7 @@ impl Runner {
             status,
             tasks: JoinSet::new(),
             slots: HashMap::new(),
+            issue_waiting: BTreeSet::new(),
             recovering: BTreeSet::new(),
             recover_to_pause: false,
             last_clock,
@@ -232,6 +239,7 @@ struct Actor {
     status: watch::Sender<Status>,
     tasks: JoinSet<Effect>,
     slots: HashMap<Id, Slot>,
+    issue_waiting: BTreeSet<TokenId>,
     recovering: BTreeSet<OperationId>,
     recover_to_pause: bool,
     last_clock: Duration,
@@ -252,6 +260,7 @@ impl Actor {
             store_version: self.store.view().store_version,
             header: self.header.clone(),
             state: self.state.clone(),
+            issues: self.store.view().issues.clone(),
         }
     }
     fn publish(&self) {
@@ -277,9 +286,11 @@ impl Actor {
         // uncertainty starts an independent best-effort suspension attempt.
         // Aborting any client is never itself proof of backend quiescence.
         for slot in self.slots.values().filter(|s| {
-            matches!(s.purpose, Purpose::Start | Purpose::Reattach)
-                || s.purpose == Purpose::Inspect
-                    && (self.problem.is_some() || !self.cancel_issued.contains(&s.key.operation))
+            matches!(
+                s.purpose,
+                Purpose::Prepare | Purpose::Start | Purpose::Reattach
+            ) || s.purpose == Purpose::Inspect
+                && (self.problem.is_some() || !self.cancel_issued.contains(&s.key.operation))
         }) {
             slot.abort.abort();
         }
@@ -296,6 +307,9 @@ impl Actor {
         self.abort_clients();
     }
     fn spawn_effect(&mut self, visit: &Visit, purpose: Purpose) -> Result<()> {
+        if self.spawn_issue_effect(visit, purpose)? {
+            return Ok(());
+        }
         let key = self.key(visit)?;
         if self.has_task(&key) {
             return Ok(());
@@ -328,6 +342,9 @@ impl Actor {
         };
         let abort = self.tasks.spawn(async move {
             let result = match purpose {
+                Purpose::Prepare | Purpose::Publish => {
+                    unreachable!("issue local stages have bounded effects")
+                }
                 Purpose::Start => {
                     executor
                         .start(request.expect("start request"), events)
@@ -346,11 +363,14 @@ impl Actor {
                 epoch,
                 purpose,
                 result,
+                preparation: None,
+                publication: None,
             }
         });
         self.slots.insert(
             abort.id(),
             Slot {
+                token: None,
                 key,
                 purpose,
                 abort,
@@ -658,6 +678,35 @@ impl Actor {
                 self.apply(mutation, "pending_transition").await?;
                 continue;
             }
+            if let Some(visit) = self
+                .state
+                .visits
+                .values()
+                .find(|v| {
+                    v.status == VisitStatus::Intent
+                        && v.completion.is_none()
+                        && v.operation.as_ref().is_some_and(|op| {
+                            self.store
+                                .view()
+                                .issues
+                                .operations
+                                .get(op)
+                                .is_some_and(|r| {
+                                    r.stage == super::issue_records::IssueSendStage::Prepared
+                                })
+                        })
+                        && v.operation.as_ref().is_some_and(|op| {
+                            !self.has_task(&OperationKey {
+                                run: self.header.run.clone(),
+                                operation: op.clone(),
+                            })
+                        })
+                })
+                .cloned()
+            {
+                self.spawn_effect(&visit, Purpose::Start)?;
+                continue;
+            }
             if let Some(id) = self
                 .state
                 .tokens
@@ -685,25 +734,43 @@ impl Actor {
                 ready.sort_by_key(|id| (id <= cursor, id.clone()));
             }
             let mut planned = None;
+            let mut preparing = false;
             for id in ready {
+                if self.issue_waiting.contains(&id)
+                    || self.slots.values().any(|s| s.token.as_ref() == Some(&id))
+                {
+                    continue;
+                }
                 let token = &self.state.tokens[&id];
                 let node = self
                     .header
                     .graph()
                     .node(&token.node)
                     .ok_or("missing ready node")?;
-                if matches!(node, Node::Agent { .. } | Node::Command { .. })
-                    && (self
-                        .state
-                        .visits
+                if matches!(
+                    node,
+                    Node::Agent { .. } | Node::Command { .. } | Node::Issue { .. }
+                ) && (self
+                    .state
+                    .visits
+                    .values()
+                    .filter(|v| {
+                        v.operation.is_some()
+                            && matches!(v.status, VisitStatus::Intent | VisitStatus::Running)
+                    })
+                    .count()
+                    + self
+                        .slots
                         .values()
-                        .filter(|v| {
-                            v.operation.is_some()
-                                && matches!(v.status, VisitStatus::Intent | VisitStatus::Running)
+                        .filter(|slot| {
+                            slot.purpose == Purpose::Prepare
+                                && !self.state.visits.values().any(|visit| {
+                                    visit.operation.as_ref() == Some(&slot.key.operation)
+                                })
                         })
                         .count()
-                        >= self.options.max_in_flight
-                        || self.slots.len() >= self.options.max_in_flight)
+                    >= self.options.max_in_flight
+                    || self.slots.len() >= self.options.max_in_flight)
                 {
                     continue;
                 }
@@ -718,6 +785,13 @@ impl Actor {
                 } else {
                     None
                 };
+                if matches!(node, Node::Issue { .. })
+                    && (node.context() != Context::Task || task.is_some())
+                {
+                    self.start_issue_preparation(&id, task).await?;
+                    preparing = true;
+                    break;
+                }
                 if let Some(mutation) =
                     reducer::activate(&self.header, &self.state, &id, task, &self.skills)?
                 {
@@ -726,6 +800,9 @@ impl Actor {
                 }
             }
             let Some(mutation) = planned else {
+                if preparing {
+                    continue;
+                }
                 break;
             };
             self.apply(mutation, "activation").await?;
@@ -774,6 +851,10 @@ impl Actor {
         if self.problem.is_some() {
             return Ok(());
         }
+        if effect.purpose == Purpose::Prepare {
+            self.account().await?;
+            return self.accept_issue_preparation(effect).await;
+        }
         let Some(visit) = self.state.visits.get(&effect.visit).cloned() else {
             self.recovering.remove(&effect.key.operation);
             return Ok(());
@@ -789,6 +870,9 @@ impl Actor {
             return Ok(());
         }
         self.account().await?;
+        if effect.purpose == Purpose::Publish {
+            return self.accept_issue_publication(effect, &visit).await;
+        }
         let evidence = match effect.result {
             Ok(e) => e,
             Err(e) => {
@@ -796,6 +880,26 @@ impl Actor {
                 return Ok(());
             }
         };
+        if let Evidence::IssueCompleted {
+            result,
+            external_started,
+        } = evidence
+        {
+            if !matches!(
+                self.header.graph().node(&visit.node),
+                Some(Node::Issue { .. })
+            ) {
+                self.unknown(
+                    &effect.key.operation,
+                    "typed issue result for a non-issue visit".into(),
+                )
+                .await?;
+                return Ok(());
+            }
+            return self
+                .accept_issue_result(&visit, *result, external_started)
+                .await;
+        }
         if let Evidence::Completed(completion) = evidence {
             let result = self
                 .observation(Observation {
@@ -844,7 +948,16 @@ impl Actor {
                     self.recovering.remove(&effect.key.operation);
                 } else {
                     current.status = VisitStatus::Intent;
-                    next = Some(Purpose::Start);
+                    if matches!(
+                        self.header.graph().node(&visit.node),
+                        Some(Node::Issue { .. })
+                    ) {
+                        // A prepared issue is safe but waits for the complete
+                        // recovery barrier before its one send is authorized.
+                        self.recovering.remove(&effect.key.operation);
+                    } else {
+                        next = Some(Purpose::Start);
+                    }
                 }
             }
             Evidence::Suspended => {
@@ -1170,10 +1283,14 @@ impl Actor {
                 let result = match command {
                     Control::Resume => self.resume().await,
                     Control::Tick => {
+                        self.issue_waiting.clear();
                         self.stop_polled.clear();
                         self.account().await
                     }
-                    Control::Reconcile => self.begin_recovery(false).await,
+                    Control::Reconcile => {
+                        self.issue_waiting.clear();
+                        self.begin_recovery(false).await
+                    }
                     Control::Choice(choice) => self.choice(choice).await,
                     Control::Pause => unreachable!(),
                 };
@@ -1282,18 +1399,42 @@ impl Actor {
                     let slot = self.slots.remove(&error.id());
                     if !error.is_cancelled()
                         && let Some(slot) = slot
-                        && self.state.visits.values().any(|v| {
+                    {
+                        if matches!(slot.purpose, Purpose::Prepare | Purpose::Publish) {
+                            self.freeze(
+                                if slot.purpose == Purpose::Prepare {
+                                    "issue preparation task failed before send"
+                                } else {
+                                    "issue artifact task failed; durable result retained"
+                                }
+                                .into(),
+                            );
+                            continue;
+                        }
+                        if !self.state.visits.values().any(|v| {
                             v.operation.as_ref() == Some(&slot.key.operation)
                                 && v.completion.is_none()
-                        })
-                    {
-                        let _ = self
-                            .unknown(&slot.key.operation, format!("adapter task failed: {error}"))
-                            .await;
+                        }) {
+                            continue;
+                        }
+                        let issue = self.state.visits.values().any(|visit| {
+                            visit.operation.as_ref() == Some(&slot.key.operation)
+                                && matches!(
+                                    self.header.graph().node(&visit.node),
+                                    Some(Node::Issue { .. })
+                                )
+                        });
+                        let reason = if issue {
+                            "issue execution task failed; effect unknown".into()
+                        } else {
+                            format!("adapter task failed: {error}")
+                        };
+                        let _ = self.unknown(&slot.key.operation, reason).await;
                     }
                 }
                 Wake::Effect(None) => {}
                 Wake::Tick => {
+                    self.issue_waiting.clear();
                     self.stop_polled.clear();
                     if self.problem.is_none()
                         && let Err(e) = self.account().await

@@ -24,6 +24,24 @@ There are no per-file registries. YAML agents are discovered recursively (`.yaml
 
 Optional `agents_dir`, `workflows_dir`, and `skills_dir` relocate roots relative to the manifest directory. The helper subtree remains `<workflows_dir>/lib`. Absent default agents/skills directories are allowed; an explicitly configured directory must exist. At least one workflow entrypoint is required.
 
+## Version-2 issue declarations
+
+The same discovery layout also supports `schema_version = 2` with optional named
+`[issue_trackers.<name>]` settings and first-class `issue(...)` workflow declarations.
+These validate offline without tools, credentials, tracker stores, or runtime request
+files. Settings and declarations are captured in the factory fingerprint; runtime
+credential references are captured but their values are not resolved during loading.
+Version-1 manifests reject tracker settings and issue nodes rather than silently
+changing their contract. Existing saved version-1 snapshots retain their original
+canonical bytes and fingerprints.
+
+See [issue-tracker operations](issue-tracker-operations.md) for exact settings and
+input schemas and [the version-2 example](../examples/issue-workflow/README.md).
+Direct issue execution and all six provider adapters pass fake conformance and
+integrated runner checks. See [provider support](issue-provider-support.md) and
+[evidence boundaries](issue-verification.md); validation itself still performs no
+native execution, credential resolution, or harness configuration.
+
 ## Agents and prompts
 
 ```yaml

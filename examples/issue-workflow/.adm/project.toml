@@ -1,0 +1,8 @@
+schema_version = 2
+name = "explicit-issue-review"
+
+[issue_trackers.primary]
+provider = "github"
+api_base = "https://api.github.com"
+repository = "example/project"
+credential_env = "ADM_GITHUB_TOKEN"

@@ -92,7 +92,7 @@ fn strict_documents_and_identifiers() {
         ),
         (
             ".adm/project.toml",
-            "schema_version = 2\nname = 'x'",
+            "schema_version = 999\nname = 'x'",
             "schema_version",
         ),
         (

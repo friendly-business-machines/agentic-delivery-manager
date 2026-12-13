@@ -1,8 +1,8 @@
 # agentic-delivery-manager
 
-A Rust CLI/TUI project for delivering Beads proposals through repository-defined agentic factories.
+A Rust CLI/TUI project for repository-defined agentic delivery workflows.
 
-**Current CLI: offline factory validation.** The Rust library also provides a Tokio runner, durable local SQLite state, and fake-driven execution/restart tests. The explicit Pi adapter library is implemented with credential-free fixture coverage; literal-argv commands and the library human gateway are implemented, with integrated replacement, fault-matrix and pressure coverage. A bounded OpenAI-subscription smoke observed completion at low thinking; cancellation remains inconclusive and deployment remains uncertified. Beads coordination, worktrees, and the TUI remain follow-on changes; there is no `adm run` command.
+**Current CLI: offline factory validation.** The Rust library provides a Tokio runner, durable SQLite state, explicit Pi/command/human adapters, and direct issue adapters for Backlog.md, Beads, GitHub Issues, Linear, GitLab Issues, and Gitea Issues. All six trackers pass fake-transport conformance; installed-tool/live-account compatibility is unverified. A bounded Pi OpenAI-subscription smoke observed completion at low thinking; cancellation remains inconclusive and deployment remains uncertified. Distributed coordination, repository worktrees, and the TUI remain separate work; there is no `adm run` or `adm issue` command.
 
 ## Try the validator
 
@@ -41,7 +41,7 @@ name = "my-project"
 
 Python definitions are evaluated **in-process by Monty** into a validated, owned Rust graph. Python is only the definition language; the Rust/Tokio library runner owns execution and concurrency. No evaluator subprocess is launched.
 
-The validator supports agent, command, human-input, and terminal declarations; structured fork/join sections; named branching and task loops; fresh/reusable session policy declarations; and optional task/proposal pathway caps and duration settings. Pure decision helpers can evaluate supplied outcomes, join receipts, and route counters without executing work.
+The validator supports agent, command, human-input, and terminal declarations; version-2 first-class `issue` nodes; structured fork/join sections; named branching and task loops; fresh/reusable session policy declarations; and optional task/proposal pathway caps and duration settings. Pure decision helpers can evaluate supplied outcomes, join receipts, and route counters without executing work.
 
 Skills are discovered automatically but must be listed on each agent. Selected bundles and prompts are captured into the resolved factory with deterministic serialization and a content fingerprint. This does not invoke skills or grant permissions.
 
@@ -66,6 +66,29 @@ after the bounded partial subscription smoke. Literal-argv commands use explicit
 command authority and scope; the human gateway exposes only existing durable
 workflow questions, not a production UI. The requested harness inventory is not a claim that all ten are supported.
 
+## Explicit issue integrations
+
+Opt into `schema_version = 2` for frozen named connections and inert `issue(...)`
+declarations. The embedding explicitly composes direct Rust adapters, credentials,
+bindings, workspace capabilities, and any existing execution delegate. No command
+wrappers, automatic pickup/claims/closure, or query-to-task inference are added.
+Users configure their own harness tools, MCP servers, authentication, and permissions;
+an ADM connection does not configure Pi or another harness.
+
+```sh
+cargo run -- factory validate --project examples/issue-workflow
+cargo run --example issue-runner # disposable fakes only; no tracker access
+```
+
+See [operations and version policy](docs/issue-tracker-operations.md),
+[provider support and native limitations](docs/issue-provider-support.md),
+[explicit library construction](docs/issue-runner-library.md), and
+[verification/evidence boundaries](docs/issue-verification.md).
+Frozen version-1 factory/header bytes and fingerprints remain unchanged. Legacy
+run stores remain inspectable; execution requires the existing explicit migration
+before resume. Store format 2 is independent of factory/header versions 1 and 2.
+There is no automatic migration or exactly-once remote-effects guarantee.
+
 ## Safety and scope
 
 Definition loading exposes no host filesystem, environment, network, Beads, shell, or harness callbacks. Imports are limited to the supplied declaration API and captured local helpers. Source/result size, interpreter execution time, recursion, and graph size are bounded.
@@ -85,6 +108,6 @@ cargo test --all-targets
 openspec validate --specs --strict --no-interactive
 ```
 
-The next stages and their boundaries are recorded in the [delivery roadmap](docs/roadmap.md), with execution adapters archived and deployment still uncertified. Each later stage needs its own reviewed OpenSpec change before implementation.
+The separate workstreams are recorded in the [delivery roadmap](docs/roadmap.md). Execution adapters and issue integrations are implemented and archived; production deployment and distributed coordination are not certified by combining them. Each later stage needs its own reviewed OpenSpec change before implementation.
 
 The broader agreed delivery contract and deferred implementation areas are preserved in `openspec/changes/archive/2026-12-12-define-factory-configuration/design.md`.

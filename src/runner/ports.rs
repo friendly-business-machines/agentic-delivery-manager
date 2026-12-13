@@ -28,6 +28,11 @@ pub enum RequestKind {
     Command {
         argv: Vec<String>,
     },
+    // A consuming send permit and live credentials are never adapter-journal data.
+    #[serde(skip)]
+    Issue {
+        dispatch: Box<super::issue_execution::IssueDispatch>,
+    },
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct DispatchRequest {
@@ -88,6 +93,10 @@ pub enum Evidence {
     Running,
     Suspended,
     Completed(Completion),
+    IssueCompleted {
+        result: Box<crate::issues::SanitizedIssueResult>,
+        external_started: bool,
+    },
     Unknown(String),
 }
 
@@ -99,6 +108,24 @@ pub enum Evidence {
 /// A deferred old control cannot follow a newer continuation of the same operation.
 /// Dropping a client future alone never proves backend quiescence.
 pub trait ExecutionPort: Send + Sync {
+    fn publish_issue(
+        &self,
+        _artifact: super::issue_files::IssueArtifact,
+    ) -> super::issue_files::FileFuture<'_, String> {
+        Box::pin(async { Err(super::issue_files::IssueFileError::NotConfigured) })
+    }
+    fn issue_binding(
+        &self,
+        _activation: &super::issue_bindings::IssueBindingActivation,
+    ) -> Result<Option<crate::issues::IssueRef>> {
+        Ok(None)
+    }
+    fn prepare_issue(
+        &self,
+        _input: super::issue_preparation::IssuePreparationInput,
+    ) -> PortFuture<'_, super::issue_preparation::IssuePreparation> {
+        Box::pin(async { Err("no explicit issue execution integration configured".into()) })
+    }
     fn start(
         &self,
         request: DispatchRequest,
@@ -111,6 +138,29 @@ pub trait ExecutionPort: Send + Sync {
         events: mpsc::Sender<Delivery>,
     ) -> PortFuture<'_, Evidence>;
     fn suspend(&self, control: ExecutionControl) -> ControlFuture;
+    /// Typed issue recovery must not fall through to a command/harness executor.
+    fn inspect_issue(
+        &self,
+        _prepared: super::issue_records::PreparedIssueRequest,
+    ) -> PortFuture<'_, Evidence> {
+        Box::pin(async {
+            Ok(Evidence::Unknown(
+                "no attributable issue execution evidence".into(),
+            ))
+        })
+    }
+    fn suspend_issue(
+        &self,
+        _prepared: super::issue_records::PreparedIssueRequest,
+    ) -> PortFuture<'_, Evidence> {
+        Box::pin(async {
+            Ok(Evidence::Unknown(
+                "issue cancellation cannot establish remote quiescence".into(),
+            ))
+        })
+    }
+    /// Only after the coordinator has durably recorded the typed result.
+    fn issue_result_recorded(&self, _key: &OperationKey) {}
 }
 #[derive(Debug, Clone)]
 pub struct TaskActivation {

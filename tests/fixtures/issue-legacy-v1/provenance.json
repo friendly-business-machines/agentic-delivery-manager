@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "source_commit": "495872cc3f660f547dd78fc70fd9f0c373793154",
+  "source_tree": "fe4c70fd5d9fddd3eef990087f8856643fccbf06",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "cargo_lock_sha256": "e1896d5c7572ece4cf405941c0d1f206ef6a860ad6500c9fa34300d3fd65cc83",
+  "generation": "git archive source_commit, add only generator.rs as examples/capture_issue_legacy.rs, cargo run --locked --example capture_issue_legacy -- OUTPUT",
+  "native_effects": "none; original FakeExecutor, FakeContexts, ManualClock; shutdown at pending human question",
+  "sha256": {
+    "factory.canonical.json": "feb318739607adde5c151cdc9fc34156e90c6a64a2b9907ba2004476f49eb898",
+    "factory.fingerprint": "fa8a75d9c1272cb80da765e18bb06c9718018cf89c2d62590c211882daf8ef4e",
+    "frozen-run.json": "b4f329d98245ffbe34b4ecc318521066bf8ccaefe7f93509d61005f7e036745b",
+    "interrupted-state.json": "9b0d0690131944291a84b0e4b0c28acf5bef0fd7fd6d97dccbdd8359425beac3",
+    "history.json": "573d043b8f106814435028db85ef8777475fed05e7ebe6fd7e7085f3ece7123a",
+    "interrupted-trace.json": "d2efadaaf6f3f3feb3291bcefdfd44d2b9c3bde730aad6a4760f4236df08e22c",
+    "run.sqlite3": "a4ea9d20e07371204fa4a1c0c0889c1d32a0bdb3a33376f2ce743f4cc31ae18b",
+    "generator.rs": "4ee46005c90eaff8fecda7ea3981abefbaadbb5d624394d1e5f12f3a0d1f31dd",
+    "source-Cargo.lock": "e1896d5c7572ece4cf405941c0d1f206ef6a860ad6500c9fa34300d3fd65cc83"
+  }
+}

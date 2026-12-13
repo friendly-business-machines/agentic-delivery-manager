@@ -3,8 +3,10 @@
 The store and coordinator pass fake-driven graph, clock, stop, same-environment
 recovery, and integrated acceptance tests. The [change is archived](../openspec/changes/archive/2026-12-12-add-delivery-runner/)
 after verification and stop/recovery corrections. There is no production delivery CLI.
-The separately constructed [live adapter library](execution-adapters.md) requires
-explicit preparation and scope authority; opening this store does not enable it.
+The explicitly constructed [live adapter library](execution-adapters.md) and
+[issue integrations](issue-tracker-operations.md) remain distinct injected
+boundaries; opening this store enables neither. See
+[issue verification boundaries](issue-verification.md) for fake conformance evidence.
 
 ## Explicit construction and private layout
 
@@ -44,7 +46,8 @@ identities, current frontier, active visits/questions/rounds, counters, session
 references, runtime checkpoints/effective clock mode, writer epoch, and revision.
 Finished visits and round/question records have separate ledger rows; a transition
 does not rewrite all prior visit history. The frozen factory record itself retains
-format version 1. `RunView::store_version` reports the enclosing store version.
+format version 1 for schema-1 factories or version 2 for issue-capable schema-2
+factories. `RunView::store_version` independently reports the enclosing store version.
 
 Legacy run-store format 1 remains strictly readable but cannot represent the new
 explicit command-signal termination. New writable stores use format 2. Opening a
@@ -145,6 +148,110 @@ teardown, not backend quiescence. These records contain private task/native iden
 data; credential **values** do not belong in launch bindings. Do not publish journals,
 copy live SQLite files without a consistent backup, replace one store from an older
 backup independently of the other, or treat copied files as portable execution proof.
+
+## Version-2 issue journal
+
+Version-2 factory/header support is opt-in and independent of store format 2.
+All new writable stores use store format 2. A header-v1 store needs no issue tables;
+a header-v2 store requires them. Legacy store-v1 inspection preserves original
+bytes, fingerprints and progress; execution requires explicit migration as described
+above, without changing the frozen factory or adding issue/adapter evidence. There
+is no automatic migration. The issue-capable layout includes `issue_operations`, `issue_bindings`,
+`issue_results`, and `issue_reconciliation`; missing or inconsistent journal tables
+fail closed. Intermediate development builds are not a stable version-2 storage
+release and must not be used for production delivery or silently upgraded.
+
+The issue store functionality below is implemented and tested. Direct runner
+execution works with explicit integrations, proposal/task bindings, bounded
+request files, and visit-attributed artifact publication. All six native tracker
+adapters pass fake conformance; integrated runner/fault checks pass. Live provider
+compatibility is unverified; this is not a production issue-delivery frontend.
+
+| Durable fact | Meaning and allowed recovery |
+| --- | --- |
+| `Prepared` | Resolved, nonsecret request and frozen connection fingerprint are committed with the visit. No provider send has been authorized. Recovery can release this same request/identity without rereading a runtime file. |
+| `MayHaveStarted` | Send boundary committed before a local non-cloneable permit was returned. A crash before actual send remains conservatively uncertain; do not reset this boundary or infer nonexecution from an empty adapter. |
+| Result recorded | An immutable typed result receipt has committed under run/visit/operation/request attribution. Replay only the remaining local projection/receipt stages, not the provider call. |
+| Artifact pending/published | A declared output path is visit-attributed. Publication acknowledgement must match the exact receipt byte digest. The store records the publisher's confirmation; it does not itself write or verify the repository file. |
+| Final issue completion | Completion references the durable result fingerprint and start evidence. A declared artifact must already be acknowledged. Receipt, cursor/counter changes, archives, and revision commit together. |
+| Local preparation rejection | A definitive sanitized error has no fabricated resolved request or provider start. The original declaration identity remains inspectable without storing invalid raw request contents. |
+| Reconciliation evidence | An explicit completion/quiescence attestation and typed result commit together under current epoch/revision guards. It does not rewrite the request, release another send, or automatically take a graph route. |
+
+`record_issue_result` accepts `SanitizedIssueResult` with run/visit/operation,
+writer epoch, and request fingerprint attribution. Results retain native issue
+references and statuses; unrelated scopes/targets and conflicting duplicate results
+are refused. Identical result redelivery is idempotent and cannot spend another
+traversal. Stored diagnostics are bounded to 64 KiB and receipts to 8 MiB. Runtime
+credential redaction is performed before persistence; no raw transport dump is a
+receipt. Resolved credentials are not part of a frozen connection or issue request.
+
+`RunStore::inspect_issue(root, run, operation)` opens a read-only, consistent view
+of the original visit, prepared request/binding snapshot, result/projection state,
+uncertainty, and evidence provenance. It calls no credential/tracker port and never
+uses current remote fields as proof of earlier execution. It can inspect an
+uncertain operation while all tracker tools and credentials are unavailable.
+
+The writer's `mark_issue_uncertain` method requires current attribution/revision
+and a sanitized reason. A possibly sent operation with no attributable result
+prevents a false quiescent pause, including attempts to label its local visit
+suspended. `release_issue` also rejects administrative holds, stopped phases,
+uncertainty, and exhausted normal execution.
+
+`reconcile_issue_result` requires an `IssueReconciliation` with current
+run/visit/operation/request attribution, writer epoch, expected revision, sanitized
+provenance/result, and a quiescence attestation. Stale, foreign, nonquiescent, or
+already resolved evidence is rejected. **The embedding authorizes the attester:**
+this is a supplied trust-boundary assertion, not an independently verified remote
+fact, authenticated operator identity, distributed lease, or exactly-once effects
+proof. A matching title/status or a timeout alone supplies no such evidence.
+
+Before/during commit faults roll back the entire relevant stage. After-commit
+acknowledgement loss requires inspection/reopen: request/result/publication facts
+may already be durable. Never repeat create/comment just because its acknowledgement
+was lost. Inspect the original result reference and continue only the local stages
+that are still pending. Repository artifacts are not automatically committed and
+are not the authority for whether the remote operation occurred.
+
+The explicit `DirectoryWorkspace` publisher uses no-symlink directory-relative
+opens, exclusive synced temporary files, no-overwrite atomic hard links, and
+identity/digest reservations. Publication is a separate asynchronous stage after
+result recording and before final receipt/route acceptance. Local publication
+failure preserves the result and blocks successors; reopen retries the file work,
+not the provider call. See [artifact recovery](issue-tracker-operations.md#result-artifact-publication-and-recovery)
+for prerequisites, private sidecars, deadlines, and the filesystem trust boundary.
+
+The uninterrupted/restarted issue trace matrix compares node/context/outcome
+history, immutable request/connection fingerprints, native result content, scoped
+counters, and single provider/agent dispatch across preparation, send release,
+result recording, publication acknowledgement, and completion faults. A committed
+prepared intent keeps its exact visit/operation identity. Before preparation commits,
+unused reserved IDs may leave gaps; recovery can create a fresh unprepared visit.
+Writer epochs, revisions, and unmeasured-tail evidence intentionally differ from
+an uninterrupted trace and are not normalized into claims of measured offline time.
+A released call with no result remains unknown. Only explicit attributable retained
+service evidence can resolve a lost result; neither a matching title nor a matching
+artifact supplies that evidence automatically.
+
+Executable evidence for these boundaries:
+
+| Boundary | Test |
+| --- | --- |
+| Original version-1 restart/fingerprint | `tests/issue_legacy_fixtures.rs::original_interrupted_run_resumes_without_repeating_completed_work` |
+| Preparation transaction faults | `tests/issue_store.rs::prepared_intent_is_atomic_before_during_and_after_commit_failure` |
+| Send release and lost acknowledgement | `tests/issue_store.rs::send_permit_requires_committed_boundary_and_lost_acknowledgement_never_releases_twice` |
+| Immutable prepared request | `tests/issue_store.rs::journal_rejects_mutable_requests_skipped_boundaries_and_unjournaled_visits` |
+| Result, artifact, final-transition faults | `tests/issue_result_store.rs::result_artifact_and_final_transition_faults_restore_complete_committed_stages` |
+| Immutable receipts/publication | `tests/issue_result_store.rs::result_receipts_and_publication_evidence_are_immutable_even_through_low_level_commits` |
+| Local rejection without a start | `tests/issue_result_store.rs::local_preparation_failure_has_no_fabricated_request_or_external_start` |
+| Offline uncertainty inspection | `tests/issue_reconciliation.rs::offline_inspection_discloses_uncertainty_and_matching_title_never_authorizes_replay` |
+| Explicit evidence attribution/provenance | `tests/issue_reconciliation.rs::explicit_guarded_attestation_retains_provenance_without_reevaluating_or_changing_request` |
+| Atomic evidence/result faults | `tests/issue_reconciliation.rs::result_and_reconciliation_provenance_commit_atomically_at_all_fault_boundaries` |
+| No fabricated quiescent pause | `tests/issue_reconciliation.rs::unresolved_released_calls_cannot_be_hidden_by_paused_clock_or_a_reset_send_boundary` |
+| Actual artifact before agent start | `tests/issue_publication.rs::durable_receipt_and_exact_visit_artifact_precede_agent_dispatch_and_do_not_transfer_credentials` |
+| Publication/receipt restart without create replay | `tests/issue_publication.rs::result_publication_and_completion_commit_faults_never_repeat_create_or_advance_twice` |
+| Artifact is not execution proof | `tests/issue_publication.rs::a_valid_looking_artifact_alone_never_proves_a_released_create_executed` |
+| Uninterrupted/restart trace matrix and duplicate receipts | `tests/issue_publication.rs::uninterrupted_and_restarted_graph_traces_match_across_preparation_send_result_artifact_and_completion` |
+| Explicit retained-service evidence after a lost result | `tests/issue_publication.rs::lost_result_before_commit_requires_explicit_attributable_service_evidence_not_a_mutation_retry` |
 
 ## Writer ownership and inspection
 

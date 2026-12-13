@@ -2,7 +2,7 @@
 use crate::{
     decisions::{CounterRecord, TraversalCounts},
     model::{Context, Limits, Node, ResolvedFactory, TerminalResult},
-    validation::validate_workflow,
+    validation::validate_workflow_in_factory,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -99,7 +99,7 @@ identities!(
 );
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "FrozenRunWire")]
 pub struct FrozenRun {
     pub format_version: u32,
     pub run: RunId,
@@ -109,6 +109,40 @@ pub struct FrozenRun {
     pub workflow: String,
     pub fingerprint: String,
     pub factory: Arc<ResolvedFactory>,
+}
+/// Header wire dispatch is independent from the version-specific SQLite schema.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FrozenRunWire {
+    format_version: u32,
+    run: RunId,
+    proposal: ProposalId,
+    project: String,
+    environment: String,
+    workflow: String,
+    fingerprint: String,
+    factory: Arc<ResolvedFactory>,
+}
+impl TryFrom<FrozenRunWire> for FrozenRun {
+    type Error = String;
+    fn try_from(wire: FrozenRunWire) -> Result<Self> {
+        if !matches!(
+            (wire.format_version, wire.factory.schema_version),
+            (1, 1) | (2, 2)
+        ) {
+            return Err("unsupported or mismatched state/factory version".into());
+        }
+        Ok(Self {
+            format_version: wire.format_version,
+            run: wire.run,
+            proposal: wire.proposal,
+            project: wire.project,
+            environment: wire.environment,
+            workflow: wire.workflow,
+            fingerprint: wire.fingerprint,
+            factory: wire.factory,
+        })
+    }
 }
 impl FrozenRun {
     pub fn new(
@@ -120,7 +154,7 @@ impl FrozenRun {
         environment: impl Into<String>,
     ) -> Result<Self> {
         let value = Self {
-            format_version: 1,
+            format_version: factory.schema_version,
             fingerprint: factory.fingerprint().map_err(|e| e.to_string())?,
             factory: Arc::new(factory),
             workflow: workflow.into(),
@@ -136,8 +170,11 @@ impl FrozenRun {
         &self.factory.workflows[&self.workflow].graph
     }
     pub fn validate(&self) -> Result<()> {
-        if self.format_version != 1 || self.factory.schema_version != 1 {
-            return Err("unsupported state or factory version".into());
+        if !matches!(
+            (self.format_version, self.factory.schema_version),
+            (1, 1) | (2, 2)
+        ) {
+            return Err("unsupported or mismatched state/factory version".into());
         }
         if self.project.trim().is_empty() || self.environment.trim().is_empty() {
             return Err("project and environment identities must not be blank".into());
@@ -147,6 +184,10 @@ impl FrozenRun {
         }
         if !self.factory.workflows.contains_key(&self.workflow) {
             return Err("unknown selected workflow".into());
+        }
+        for (name, connection) in &self.factory.issue_trackers {
+            crate::issues::validate_connection_name(name)?;
+            connection.validate()?;
         }
         for (key, agent) in &self.factory.agents {
             if key != &agent.id
@@ -172,10 +213,12 @@ impl FrozenRun {
             if key != &sourced.graph.id {
                 return Err("invalid frozen workflow identity".into());
             }
-            let normalized = validate_workflow(
+            let normalized = validate_workflow_in_factory(
                 sourced.graph.clone(),
                 &sourced.source,
                 &self.factory.agents,
+                self.factory.schema_version,
+                &self.factory.issue_trackers,
                 &Limits::default(),
             )
             .map_err(|e| e.to_string())?;
@@ -234,6 +277,11 @@ pub struct Round {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Completion {
+    Issue {
+        outcome: crate::issues::Outcome,
+        result_fingerprint: String,
+        external_started: bool,
+    },
     Agent {
         outcome: String,
     },
@@ -253,6 +301,21 @@ pub enum Completion {
 impl Completion {
     pub fn outcome(&self, node: &Node) -> Result<String> {
         let outcome = match (self, node) {
+            (
+                Self::Issue {
+                    outcome,
+                    result_fingerprint,
+                    ..
+                },
+                Node::Issue { .. },
+            ) => {
+                if result_fingerprint.len() != 64
+                    || !result_fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return Err("invalid issue result fingerprint".into());
+                }
+                outcome.as_str().into()
+            }
             (Self::Agent { outcome }, Node::Agent { .. }) => outcome.clone(),
             (Self::Human { choice }, Node::Human { .. }) => choice.clone(),
             (Self::Command { exit }, Node::Command { .. }) => {
@@ -632,12 +695,12 @@ impl RunState {
                         return Err("agent operation/session mismatch".into());
                     }
                 }
-                Node::Command { .. } => {
+                Node::Command { .. } | Node::Issue { .. } => {
                     if visit.operation.is_none()
                         || visit.session.is_some()
                         || visit.question.is_some()
                     {
-                        return Err("command operation mismatch".into());
+                        return Err("command/issue operation mismatch".into());
                     }
                 }
                 Node::Human { .. } => {

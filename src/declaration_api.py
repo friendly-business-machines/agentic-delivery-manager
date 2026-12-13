@@ -14,6 +14,13 @@ def agent(id, agent, outcomes, context="proposal", session="fresh"):
 def command(id, argv, context="proposal"):
     return {"kind": "command", "id": id, "argv": argv, "context": context}
 
+def issue(id, tracker, operation, target=None, arguments=None,
+          request_file=None, result_file=None, context="proposal"):
+    return {"kind": "issue", "id": id, "tracker": tracker,
+            "operation": operation, "target": target, "arguments": arguments,
+            "request_file": request_file, "result_file": result_file,
+            "context": context}
+
 def human(id, question, choices, context="proposal"):
     return {"kind": "human", "id": id, "question": question,
             "choices": choices, "context": context}

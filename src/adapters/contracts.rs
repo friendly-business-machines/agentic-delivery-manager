@@ -225,6 +225,7 @@ fn request_digest(request: &DispatchRequest, launch: &LaunchBinding) -> Result<S
                 return Err("invalid agent dispatch binding".into());
             }
         }
+        RequestKind::Issue { .. } => return Err("issue dispatch requires its explicit issue integration, not a native agent/command binding".into()),
         RequestKind::Command { argv } => {
             if launch.adapter != "command"
                 || argv.is_empty()

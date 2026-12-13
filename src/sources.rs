@@ -7,6 +7,7 @@ use std::{
 
 use crate::{
     diagnostic::{Diagnostic, Result, fail},
+    issues::{TrackerConnection, validate_connection_name},
     model::{Agent, Limits, Skill},
 };
 use serde::Deserialize;
@@ -19,6 +20,7 @@ struct Manifest {
     agents_dir: Option<String>,
     workflows_dir: Option<String>,
     skills_dir: Option<String>,
+    issue_trackers: Option<BTreeMap<String, TrackerConnection>>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,7 +40,9 @@ pub struct ModuleSource {
 }
 #[derive(Debug, Clone)]
 pub struct CapturedFactory {
+    pub schema_version: u32,
     pub name: String,
+    pub issue_trackers: BTreeMap<String, TrackerConnection>,
     pub agents: BTreeMap<String, Agent>,
     pub skills: BTreeMap<String, Skill>,
     pub sources: BTreeMap<String, String>,
@@ -286,18 +290,39 @@ pub fn capture_factory(project: &Path, limits: &Limits) -> Result<CapturedFactor
     let manifest_path = base.join("project.toml");
     let text = ctx.text(&manifest_path)?;
     let manifest: Manifest = toml::from_str(&text).map_err(|e: toml::de::Error| {
-        let mut d = Diagnostic::new(".adm/project.toml", "manifest", e.to_string());
+        // Keep location information without echoing a source line that may contain
+        // an accidentally supplied inline credential in an invalid setting.
+        let mut d = Diagnostic::new(".adm/project.toml", "manifest", e.message());
         if let Some(span) = e.span() {
             d = d.at_offset(&text, span.start);
         }
         crate::diagnostic::Diagnostics::from(d)
     })?;
-    if manifest.schema_version != 1 {
+    if !matches!(manifest.schema_version, 1 | 2) {
         return Err(fail(
             ".adm/project.toml",
             "schema_version",
-            "only integer version 1 is supported",
+            "only integer versions 1 and 2 are supported",
         ));
+    }
+    if manifest.schema_version == 1 && manifest.issue_trackers.is_some() {
+        return Err(fail(
+            ".adm/project.toml",
+            "issue_trackers",
+            "tracker connections require schema_version = 2",
+        ));
+    }
+    let issue_trackers = manifest.issue_trackers.unwrap_or_default();
+    for (name, connection) in &issue_trackers {
+        validate_connection_name(name)
+            .and_then(|()| connection.validate())
+            .map_err(|message| {
+                fail(
+                    ".adm/project.toml",
+                    format!("issue_trackers.{name}"),
+                    message,
+                )
+            })?;
     }
     not_blank(&manifest.name, ".adm/project.toml", "name")?;
     let agent_root = directory(&ctx, &base, manifest.agents_dir.as_deref(), "agents", false)?;
@@ -557,7 +582,9 @@ pub fn capture_factory(project: &Path, limits: &Limits) -> Result<CapturedFactor
         ));
     }
     Ok(CapturedFactory {
+        schema_version: manifest.schema_version,
         name: manifest.name,
+        issue_trackers,
         agents,
         skills,
         sources: ctx.sources,

@@ -13,6 +13,7 @@ fn checked_example_has_the_prescribed_task_loop_parallelism_and_availability() {
             (
                 n.id(),
                 match n {
+                    Node::Issue { .. } => "issue",
                     Node::Agent { .. } => "agent",
                     Node::Command { .. } => "command",
                     Node::Human { .. } => "human",

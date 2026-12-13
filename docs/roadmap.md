@@ -69,6 +69,25 @@ and the [scenario checklist](runner-scenario-coverage.md). The detailed storage/
 choices are implementation choices from this change, not additional product decisions
 retroactively attributed to the earlier timer-policy confirmation.
 
+## First-class issue integrations — implemented and archived
+
+[add-issue-tracker-integrations](../openspec/changes/archive/2026-12-13-add-issue-tracker-integrations/)
+supplies frozen version-2 named connections, inert issue nodes, and direct Rust
+adapters for Backlog.md, Beads, GitHub Issues, Linear, GitLab Issues and Gitea Issues.
+All six pass one fake-only lifecycle suite and all 65 scenarios have executable
+coverage. See [provider support](issue-provider-support.md) and
+[verification evidence](issue-verification.md) for restrictions and checks.
+
+Durable preparation/send/result/publication/completion boundaries retain uncertainty
+without replay. Credentials, bindings and file/workspace capabilities remain explicit.
+Frozen legacy bytes/fingerprints remain inspectable; as approved during rebase,
+legacy execution requires main's existing explicit store migration before resume,
+not automatic conversion or deletion. No tracker live smoke, automatic claims,
+closure, synchronization, or agent tool/MCP configuration is implied.
+
+Issue and native execution adapters compose through distinct injected boundaries;
+their combination does not certify production delivery or distributed ownership.
+
 ## 2. Execution adapters — implemented and archived
 
 Archived change: [add-execution-adapters](../openspec/changes/archive/2026-12-13-add-execution-adapters/proposal.md),
@@ -123,7 +142,11 @@ capabilities of each target before specifying an adapter.
 
 Real adapter implementation does not by itself establish that production proposal delivery is safe or fully integrated.
 
-## 3. Beads coordination
+## 3. Beads coordination — separate future proposal
+
+First-class Beads reads/writes are implemented above; they do not provide a
+coordination service. Any future selection or ownership integration needs its own
+reviewed policy and remains optional to a factory, not an imposed lifecycle.
 
 - Proposal/task selection, explicit dependencies, and ready/waiting/complete distinctions.
 - Bind live Beads selection/ownership to the runner's explicit branch-local task-context port.
@@ -150,6 +173,6 @@ Preserve evidence and uncertainty when work is interrupted; cancellation cannot 
 
 ## Product constraints to preserve
 
-Python defines; Rust executes. No Python delivery scheduler or retained interpreter continuation. Agents cannot invent graph edges. Every parallel section rejoins before normal execution leaves it. Repository files and Beads records are the cross-node handoff convention, not node-output binding schemas. Successful workflow endpoints are factory-defined, not necessarily a merge or issue closure.
+Python defines; Rust executes. No Python delivery scheduler or retained interpreter continuation. Agents cannot invent graph edges. Every parallel section rejoins before normal execution leaves it. Repository files and tracker records are the cross-node handoff convention, not generic node-output expression schemas. Issue bindings are explicit; query results do not select or claim tasks. Successful workflow endpoints are factory-defined, not necessarily a merge or issue closure.
 
 The fuller agreed contract is preserved in the [first change's archived design](../openspec/changes/archive/2026-12-12-define-factory-configuration/design.md), especially sections 7–8. New proposals must distinguish these agreed constraints from their own proposed interfaces and unresolved choices.

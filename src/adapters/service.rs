@@ -318,7 +318,10 @@ impl Inner {
                 op.quiescent = true;
                 op.never_started = false;
             }
-            Ok(Evidence::Running | Evidence::Unknown(_)) | Err(_) => op.quiescent = false,
+            // This service owns native agent/command operations, not typed issue
+            // evidence. Such a reply cannot establish its scope's quiescence.
+            Ok(Evidence::Running | Evidence::Unknown(_) | Evidence::IssueCompleted { .. })
+            | Err(_) => op.quiescent = false,
         }
         if op.quiescent && op.start_jobs == 0 {
             op.slot.take();

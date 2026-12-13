@@ -144,6 +144,9 @@ pub(super) fn activate(
     state.scheduling_cursor = Some(id.clone());
     let mut visit = fresh_visit(state, &token)?;
     match node {
+        Node::Issue { .. } => {
+            return Err("issue dispatch requires the version-2 journal and issue executor".into());
+        }
         Node::Terminal { result, .. } => {
             if !token.ancestry.is_empty()
                 || state.tokens.len() != 1
@@ -351,7 +354,12 @@ pub(super) fn complete(
     v.completion = Some(completion.clone());
     v.status = VisitStatus::Completed;
     if let Some(op) = &v.operation {
-        v.started = true;
+        v.started = match &completion {
+            Completion::Issue {
+                external_started, ..
+            } => *external_started,
+            _ => true,
+        };
         mutation.state.uncertain.remove(op);
     }
     if let Some(q) = &v.question {

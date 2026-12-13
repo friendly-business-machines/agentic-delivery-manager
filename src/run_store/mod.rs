@@ -1,6 +1,9 @@
 //! Transactional local state. A bounded blocking worker owns each connection and OS lock.
 //! Construct explicitly; the factory validator never opens a database.
-use crate::runner::records::*;
+mod issue_journal;
+mod issue_reconciliation;
+mod issue_result_store;
+use crate::runner::{issue_reconciliation::*, issue_records::*, issue_results::*, records::*};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
 use serde::{
     Deserialize, Serialize,
@@ -17,7 +20,8 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot, watch};
 
-/// Version 2 adds explicit signal termination; FrozenRun itself remains version 1.
+/// Version 2 supports signal termination. Frozen header/factory versions are
+/// independent: header 1 has no issue tables; issue-capable header 2 requires them.
 pub const CURRENT_STORE_VERSION: u32 = 2;
 
 fn error(value: impl fmt::Display) -> String {
@@ -192,6 +196,9 @@ pub(crate) fn load(db: &Connection, run: &RunId) -> Result<RunView> {
     }
     let header: FrozenRun = decode(&raw_json(db, "frozen")?)?;
     header.validate()?;
+    if version == 1 && header.format_version != 1 {
+        return Err("run-store schema/header version mismatch".into());
+    }
     if &header.run != run {
         return Err("run identity mismatch".into());
     }
@@ -279,10 +286,12 @@ pub(crate) fn load(db: &Connection, run: &RunId) -> Result<RunView> {
             }
         }
     }
+    let issues = issue_journal::load(db, &header, &state)?;
     Ok(RunView {
         store_version: version,
         header,
         state,
+        issues,
     })
 }
 fn completion_version(version: u32, completion: &Option<Completion>) -> Result<()> {
@@ -364,6 +373,7 @@ fn historical_visit(header: &FrozenRun, visit: &Visit) -> Result<()> {
     }
     if node.executable() {
         if visit.operation.is_some()
+            && !matches!(node, crate::model::Node::Issue { .. })
             && matches!(visit.status, VisitStatus::Running | VisitStatus::Completed)
             && !visit.started
         {
@@ -377,7 +387,7 @@ fn historical_visit(header: &FrozenRun, visit: &Visit) -> Result<()> {
                 if visit.operation.is_some()
                     && visit.session.is_some()
                     && visit.question.is_none() => {}
-            crate::model::Node::Command { .. }
+            crate::model::Node::Command { .. } | crate::model::Node::Issue { .. }
                 if visit.operation.is_some()
                     && visit.question.is_none()
                     && visit.session.is_none() => {}
@@ -547,6 +557,7 @@ pub struct RunView {
     pub store_version: u32,
     pub header: FrozenRun,
     pub state: RunState,
+    pub issues: IssueLedger,
 }
 impl RunView {
     /// A checkpoint is not an exact observation of an unclean controller's final interval.
@@ -573,7 +584,7 @@ pub struct HistoryPage {
     pub revision: u64,
     pub visits: Vec<Visit>,
 }
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitFault {
     Before = 1,
     During = 2,
@@ -614,12 +625,16 @@ pub struct Archive {
     pub visits: Vec<Visit>,
     pub rounds: Vec<Round>,
     pub questions: Vec<Question>,
+    pub issue_operations: Vec<IssueOperationRecord>,
+    pub issue_bindings: Vec<IssueBindingRecord>,
+    pub issue_results: Vec<IssueResultRecord>,
+    pub issue_reconciliation: Vec<IssueReconciliationRecord>,
 }
 struct Save {
     state: RunState,
     archive: Archive,
     kind: String,
-    response: oneshot::Sender<Result<RunState>>,
+    response: oneshot::Sender<Result<RunView>>,
 }
 pub struct RunStore {
     directory: PathBuf,
@@ -661,13 +676,20 @@ impl RunStore {
                 CREATE TABLE rounds(id TEXT PRIMARY KEY, fork_visit TEXT NOT NULL REFERENCES visits(id), data BLOB NOT NULL);
                 CREATE TABLE questions(id TEXT PRIMARY KEY, visit TEXT NOT NULL REFERENCES visits(id), data BLOB NOT NULL);
                 CREATE TABLE events(revision INTEGER PRIMARY KEY, kind TEXT NOT NULL);").map_err(error)?;
+            if header.format_version == 2 {
+                db.execute_batch("CREATE TABLE issue_operations(operation TEXT PRIMARY KEY, visit TEXT UNIQUE NOT NULL REFERENCES visits(id), data BLOB NOT NULL);
+                    CREATE TABLE issue_bindings(token TEXT PRIMARY KEY, data BLOB NOT NULL);
+                    CREATE TABLE issue_results(operation TEXT PRIMARY KEY, visit TEXT UNIQUE NOT NULL REFERENCES visits(id), data BLOB NOT NULL);
+                    CREATE TABLE issue_reconciliation(revision INTEGER PRIMARY KEY, operation TEXT NOT NULL REFERENCES issue_operations(operation), data BLOB NOT NULL);").map_err(error)?;
+                db.pragma_update(None, "user_version", 2).map_err(error)?;
+            }
             let mut state = RunState::initial(&header)?; state.epoch = 1;
             let tx = db.transaction().map_err(error)?;
             tx.execute("INSERT INTO frozen VALUES (1, ?)", [encode(&header)?]).map_err(error)?;
             tx.execute("INSERT INTO state VALUES (1, 0, 1, ?, ?)", params![number(state.next_sequence)?, encode(&state)?]).map_err(error)?;
             tx.execute("INSERT INTO events VALUES (0, 'created')", []).map_err(error)?;
             tx.commit().map_err(error)?;
-            Ok((db, lock, RunView { store_version: CURRENT_STORE_VERSION, header, state }))
+            Ok((db, lock, RunView { store_version: CURRENT_STORE_VERSION, header, state, issues: IssueLedger::default() }))
         }).await
     }
     pub async fn open(root: &Path, run: &RunId, project: &str, environment: &str) -> Result<Self> {
@@ -833,15 +855,15 @@ impl RunStore {
                         worker_faults.take(&save.kind),
                     );
                     match result {
-                        Ok((state, ambiguous)) => {
-                            view.state = state.clone();
+                        Ok((saved, ambiguous)) => {
+                            view = saved.clone();
                             let _ = save.response.send(if ambiguous {
                                 Err(
                                     "injected lost commit acknowledgement; inspect durable state"
                                         .into(),
                                 )
                             } else {
-                                Ok(state)
+                                Ok(saved)
                             });
                         }
                         Err(e) => {
@@ -864,6 +886,72 @@ impl RunStore {
             finished,
             closed,
         })
+    }
+    /// Commit a resolved issue intent under this store's existing writer/revision.
+    /// No provider call is released by preparation.
+    pub async fn prepare_issue(
+        &mut self,
+        state: RunState,
+        prepared: PreparedIssueRequest,
+    ) -> Result<RunState> {
+        if self.view.issues.results.contains_key(&prepared.operation)
+            || self
+                .view
+                .issues
+                .operations
+                .contains_key(&prepared.operation)
+        {
+            return Err("issue operation already has a durable request".into());
+        }
+        let bindings = prepared.binding_snapshot.clone().into_iter().collect();
+        self.commit(
+            state,
+            Archive {
+                issue_operations: vec![IssueOperationRecord {
+                    prepared,
+                    stage: IssueSendStage::Prepared,
+                }],
+                issue_bindings: bindings,
+                ..Archive::default()
+            },
+            "issue_prepared",
+        )
+        .await
+    }
+    /// Release one local send only after its durable may-have-started boundary.
+    /// Lost commit acknowledgement returns no permit; inspect/reconcile instead.
+    pub async fn release_issue(&mut self, operation: &OperationId) -> Result<IssueReleasePermit> {
+        if !matches!(self.view.state.phase, Phase::Running | Phase::Waiting)
+            || self.view.state.administrative_hold
+            || !self.view.state.uncertain.is_empty()
+            || self.view.state.runtime.exhausted && !self.view.state.runtime.handler_started
+        {
+            return Err("issue dispatch is stopped, paused, or requires reconciliation".into());
+        }
+        let mut record = self
+            .view
+            .issues
+            .operations
+            .get(operation)
+            .ok_or("issue request has not been prepared")?
+            .clone();
+        if record.stage != IssueSendStage::Prepared
+            || self.view.issues.results.contains_key(operation)
+        {
+            return Err("issue send was already released; reconcile instead of retrying".into());
+        }
+        record.stage = IssueSendStage::MayHaveStarted;
+        let prepared = record.prepared.clone();
+        self.commit(
+            self.view.state.clone(),
+            Archive {
+                issue_operations: vec![record],
+                ..Archive::default()
+            },
+            "issue_send_released",
+        )
+        .await?;
+        Ok(IssueReleasePermit::new(prepared))
     }
     /// Wait for the blocking worker to close SQLite and release local ownership.
     pub async fn close(self) -> Result<()> {
@@ -889,9 +977,9 @@ impl RunStore {
             })
             .await
             .map_err(error)?;
-        let state = receive.await.map_err(error)??;
-        self.view.state = state.clone();
-        Ok(state)
+        let view = receive.await.map_err(error)??;
+        self.view = view;
+        Ok(self.view.state.clone())
     }
     pub async fn inspect(root: &Path, run: &RunId) -> Result<RunView> {
         let dir = checked_directory(root, run)?;
@@ -948,7 +1036,7 @@ fn save_transaction(
     archive: Archive,
     kind: &str,
     fault: u8,
-) -> Result<(RunState, bool)> {
+) -> Result<(RunView, bool)> {
     if current.store_version != CURRENT_STORE_VERSION {
         return Err("legacy run-store version requires explicit migration before writing".into());
     }
@@ -1078,10 +1166,30 @@ fn save_transaction(
         historical_references(&tx, visit, state.next_sequence)?;
     }
     validate_active_ledger(&tx, &current.header, &state)?;
+    let issues = issue_journal::write(
+        &tx,
+        current,
+        &state,
+        &changed,
+        issue_journal::Changes {
+            operations: archive.issue_operations,
+            bindings: archive.issue_bindings,
+            results: archive.issue_results,
+            reconciliation: archive.issue_reconciliation,
+        },
+    )?;
     write_state(&tx, &state, kind)?;
     if fault == CommitFault::During as u8 {
         return Err("injected failure during transaction; rolled back".into());
     }
     tx.commit().map_err(error)?;
-    Ok((state, fault == CommitFault::AfterCommit as u8))
+    Ok((
+        RunView {
+            store_version: current.store_version,
+            header: current.header.clone(),
+            state,
+            issues,
+        },
+        fault == CommitFault::AfterCommit as u8,
+    ))
 }

@@ -23,6 +23,82 @@ fn reachable(
     seen
 }
 
+/// Check a workflow in its versioned factory scope, without contacting any integration.
+pub fn validate_workflow_in_factory(
+    graph: Workflow,
+    source: &str,
+    agents: &BTreeMap<String, Agent>,
+    version: u32,
+    trackers: &BTreeMap<String, crate::issues::TrackerConnection>,
+    limits: &Limits,
+) -> Result<Workflow> {
+    use crate::issues::{IssueArguments, IssueTarget};
+    let mut errors = Vec::new();
+    for node in &graph.nodes {
+        let Node::Issue {
+            id,
+            tracker,
+            operation,
+            target,
+            arguments,
+            request_file,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        let location = format!("workflow.{}.nodes.{id}", graph.id);
+        if version != 2 {
+            errors.push(Diagnostic::new(
+                source,
+                location,
+                "issue operations require schema_version = 2",
+            ));
+            continue;
+        }
+        let Some(connection) = trackers.get(tracker) else {
+            errors.push(Diagnostic::new(
+                source,
+                location,
+                format!("unknown issue tracker connection {tracker}"),
+            ));
+            continue;
+        };
+        if let Some(IssueTarget::Literal(reference)) = target {
+            match connection.scope() {
+                Ok(scope)
+                    if scope == reference.scope && connection.provider() == reference.provider => {}
+                _ => errors.push(Diagnostic::new(
+                    source,
+                    location.clone(),
+                    "issue target does not match the connection provider/scope",
+                )),
+            }
+        }
+        if request_file.is_none()
+            && let Ok(args) =
+                IssueArguments::decode(*operation, arguments.clone().unwrap_or_default())
+        {
+            let related = match &args {
+                IssueArguments::RelationAdd { other, .. } => Some(other),
+                IssueArguments::List(query) => query.parent.as_ref(),
+                _ => None,
+            };
+            if related.is_some_and(|r| r.provider != connection.provider()) {
+                errors.push(Diagnostic::new(
+                    source,
+                    location,
+                    "related reference belongs to another provider",
+                ));
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Err(Diagnostics(errors));
+    }
+    validate_workflow(graph, source, agents, limits)
+}
+
 /// Check and normalize a graph without acquiring a task or launching a node.
 pub fn validate_workflow(
     mut graph: Workflow,
@@ -79,6 +155,11 @@ pub fn validate_workflow(
                         format!("{loc}.session"),
                         "reuse_task requires task context".into(),
                     );
+                }
+            }
+            Node::Issue { .. } => {
+                if let Err(message) = crate::issues::validate_issue_declaration(node) {
+                    issue(loc.clone(), message);
                 }
             }
             Node::Command { argv, .. } => {

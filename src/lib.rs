@@ -6,6 +6,8 @@ pub mod adapters;
 pub mod decisions;
 pub mod diagnostic;
 pub mod evaluation;
+mod factory_wire;
+pub mod issues;
 pub mod loader;
 pub mod model;
 pub mod run_store;

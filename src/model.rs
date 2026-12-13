@@ -74,6 +74,21 @@ pub enum TerminalResult {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
+    Issue {
+        id: String,
+        tracker: String,
+        operation: crate::issues::Operation,
+        #[serde(default)]
+        target: Option<crate::issues::IssueTarget>,
+        #[serde(default)]
+        arguments: Option<serde_json::Map<String, serde_json::Value>>,
+        #[serde(default)]
+        request_file: Option<String>,
+        #[serde(default)]
+        result_file: Option<String>,
+        #[serde(default)]
+        context: Context,
+    },
     Agent {
         id: String,
         agent: String,
@@ -115,7 +130,8 @@ pub enum Node {
 impl Node {
     pub fn id(&self) -> &str {
         match self {
-            Self::Agent { id, .. }
+            Self::Issue { id, .. }
+            | Self::Agent { id, .. }
             | Self::Command { id, .. }
             | Self::Human { id, .. }
             | Self::Terminal { id, .. }
@@ -125,7 +141,8 @@ impl Node {
     }
     pub fn context(&self) -> Context {
         match self {
-            Self::Agent { context, .. }
+            Self::Issue { context, .. }
+            | Self::Agent { context, .. }
             | Self::Command { context, .. }
             | Self::Human { context, .. } => *context,
             _ => Context::Proposal,
@@ -133,6 +150,11 @@ impl Node {
     }
     pub fn outcomes(&self) -> Vec<&str> {
         match self {
+            Self::Issue { operation, .. } => operation
+                .outcomes()
+                .into_iter()
+                .map(crate::issues::Outcome::as_str)
+                .collect(),
             Self::Agent { outcomes, .. } => outcomes.iter().map(String::as_str).collect(),
             Self::Command { .. } => vec!["exited_zero", "exited_nonzero", "launch_error"],
             Self::Human { choices, .. } => choices.keys().map(String::as_str).collect(),
@@ -142,7 +164,7 @@ impl Node {
     pub fn executable(&self) -> bool {
         matches!(
             self,
-            Self::Agent { .. } | Self::Command { .. } | Self::Human { .. }
+            Self::Issue { .. } | Self::Agent { .. } | Self::Command { .. } | Self::Human { .. }
         )
     }
 }
@@ -186,7 +208,7 @@ pub struct SourcedWorkflow {
 }
 
 /// Immutable-by-ownership captured factory; no interpreter or live file handles.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedFactory {
     pub schema_version: u32,
     pub name: String,
@@ -196,6 +218,8 @@ pub struct ResolvedFactory {
     pub sources: BTreeMap<String, String>,
     pub declaration_api: String,
     pub interpreter_version: String,
+    /// Version-2 nonsecret settings; absent from the version-1 wire representation.
+    pub issue_trackers: BTreeMap<String, crate::issues::TrackerConnection>,
 }
 impl ResolvedFactory {
     pub fn canonical_bytes(&self) -> std::result::Result<Vec<u8>, serde_json::Error> {
