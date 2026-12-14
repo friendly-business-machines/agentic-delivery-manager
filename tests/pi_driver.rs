@@ -99,6 +99,8 @@ impl Test {
             max_runtime_seconds: None,
             count_human_wait: false,
             on_runtime_limit: None,
+            triggers: vec![],
+            backlog: None,
         };
         factory.workflows.clear();
         factory.workflows.insert(

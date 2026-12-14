@@ -50,6 +50,8 @@ fn base(nodes: Vec<Node>, routes: Vec<Route>, entry: &str) -> Workflow {
         max_runtime_seconds: None,
         count_human_wait: false,
         on_runtime_limit: None,
+        triggers: vec![],
+        backlog: None,
     }
 }
 async fn until(mut predicate: impl FnMut() -> bool) {

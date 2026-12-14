@@ -34,6 +34,15 @@ pub fn validate_workflow_in_factory(
 ) -> Result<Workflow> {
     use crate::issues::{IssueArguments, IssueTarget};
     let mut errors = Vec::new();
+    if let Err(message) =
+        crate::triggers::validate_triggers(&graph.triggers, version, graph.backlog, trackers)
+    {
+        errors.push(Diagnostic::new(
+            source,
+            format!("workflow.{}.triggers", graph.id),
+            message,
+        ));
+    }
     for node in &graph.nodes {
         let Node::Issue {
             id,
@@ -48,12 +57,18 @@ pub fn validate_workflow_in_factory(
             continue;
         };
         let location = format!("workflow.{}.nodes.{id}", graph.id);
-        if version != 2 {
+        if !matches!(version, 2 | 3) {
             errors.push(Diagnostic::new(
                 source,
                 location,
                 "issue operations require schema_version = 2",
             ));
+            continue;
+        }
+        if matches!(target, Some(IssueTarget::Starting(_))) {
+            if version != 3 || tracker != crate::issues::STARTING_CONNECTION {
+                errors.push(Diagnostic::new(source, location, "starting-issue selection requires schema_version = 3 and its explicit source connection"));
+            }
             continue;
         }
         let Some(connection) = trackers.get(tracker) else {

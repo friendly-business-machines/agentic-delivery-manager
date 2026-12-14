@@ -109,6 +109,8 @@ pub struct FrozenRun {
     pub workflow: String,
     pub fingerprint: String,
     pub factory: Arc<ResolvedFactory>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub starting: Option<crate::triggers::StartingContext>,
 }
 /// Header wire dispatch is independent from the version-specific SQLite schema.
 #[derive(Deserialize)]
@@ -122,13 +124,23 @@ struct FrozenRunWire {
     workflow: String,
     fingerprint: String,
     factory: Arc<ResolvedFactory>,
+    #[serde(default, deserialize_with = "explicit_starting")]
+    starting: Option<crate::triggers::StartingContext>,
+}
+fn explicit_starting<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<crate::triggers::StartingContext>, D::Error> {
+    crate::triggers::StartingContext::deserialize(deserializer).map(Some)
 }
 impl TryFrom<FrozenRunWire> for FrozenRun {
     type Error = String;
     fn try_from(wire: FrozenRunWire) -> Result<Self> {
+        if wire.format_version < 3 && wire.starting.is_some() {
+            return Err("starting context requires header format 3".into());
+        }
         if !matches!(
             (wire.format_version, wire.factory.schema_version),
-            (1, 1) | (2, 2)
+            (1, 1) | (2, 2) | (3, 3)
         ) {
             return Err("unsupported or mismatched state/factory version".into());
         }
@@ -141,6 +153,7 @@ impl TryFrom<FrozenRunWire> for FrozenRun {
             workflow: wire.workflow,
             fingerprint: wire.fingerprint,
             factory: wire.factory,
+            starting: wire.starting,
         })
     }
 }
@@ -162,9 +175,22 @@ impl FrozenRun {
             proposal,
             project: project.into(),
             environment: environment.into(),
+            starting: None,
         };
         value.validate()?;
         Ok(value)
+    }
+    pub fn starting_issue(&self) -> Option<&crate::issues::IssueRef> {
+        self.starting
+            .as_ref()
+            .and_then(|context| context.origin.issue())
+    }
+    pub fn issue_connection<'a>(&'a self, declared: &'a str) -> Option<&'a str> {
+        if declared == crate::issues::STARTING_CONNECTION {
+            self.starting_issue().map(|issue| issue.connection.as_str())
+        } else {
+            Some(declared)
+        }
     }
     pub fn graph(&self) -> &crate::model::Workflow {
         &self.factory.workflows[&self.workflow].graph
@@ -172,7 +198,7 @@ impl FrozenRun {
     pub fn validate(&self) -> Result<()> {
         if !matches!(
             (self.format_version, self.factory.schema_version),
-            (1, 1) | (2, 2)
+            (1, 1) | (2, 2) | (3, 3)
         ) {
             return Err("unsupported or mismatched state/factory version".into());
         }
@@ -184,6 +210,9 @@ impl FrozenRun {
         }
         if !self.factory.workflows.contains_key(&self.workflow) {
             return Err("unknown selected workflow".into());
+        }
+        if let Some(starting) = &self.starting {
+            starting.validate(&self.factory, &self.workflow)?;
         }
         for (name, connection) in &self.factory.issue_trackers {
             crate::issues::validate_connection_name(name)?;

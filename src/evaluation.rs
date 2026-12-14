@@ -19,6 +19,14 @@ use crate::{
 };
 
 pub const DECLARATION_API: &str = include_str!("declaration_api.py");
+pub const DECLARATION_API_V3: &str = include_str!("declaration_api_v3.py");
+pub fn declaration_api(version: u32) -> &'static str {
+    if version == 3 {
+        DECLARATION_API_V3
+    } else {
+        DECLARATION_API
+    }
+}
 
 struct Policy<'a> {
     source: &'a str,
@@ -28,6 +36,7 @@ struct Policy<'a> {
     errors: Vec<Diagnostic>,
     depth: usize,
     max_depth: usize,
+    version: u32,
 }
 impl Policy<'_> {
     fn error(&mut self, offset: usize, message: impl Into<String>) {
@@ -66,6 +75,25 @@ impl<'a> Visitor<'a> for Policy<'_> {
                 let module = s.module.as_ref().map(|m| m.as_str()).unwrap_or("");
                 if s.level == 0 {
                     self.import(module, s.start().to_usize());
+                    if self.version < 3
+                        && module == "adm"
+                        && s.names.iter().any(|alias| {
+                            matches!(
+                                alias.name.as_str(),
+                                "manual_trigger"
+                                    | "issue_trigger"
+                                    | "starting_issue"
+                                    | "and_"
+                                    | "or_"
+                                    | "match_all"
+                            )
+                        })
+                    {
+                        self.error(
+                            s.start().to_usize(),
+                            "workflow starting-trigger declarations require schema_version = 3",
+                        );
+                    }
                 } else if let Some(package) = &self.package {
                     let mut parts: Vec<_> = package.split('.').collect();
                     if s.level as usize > parts.len() {
@@ -153,6 +181,7 @@ fn check_source(
     modules: &BTreeMap<String, ModuleSource>,
     package: Option<String>,
     limits: &Limits,
+    version: u32,
 ) -> Result<()> {
     if code.len() > limits.source_bytes || !monty::source_within_nesting_bound(code, 0) {
         return Err(fail(
@@ -177,6 +206,7 @@ fn check_source(
         errors: vec![],
         depth: 0,
         max_depth: limits.value_depth,
+        version,
     };
     for stmt in &parsed.syntax().body {
         policy.visit_stmt(stmt);
@@ -196,6 +226,23 @@ pub fn evaluate(
     modules: &BTreeMap<String, ModuleSource>,
     limits: &Limits,
 ) -> Result<Workflow> {
+    evaluate_versioned(source, code, modules, limits, 2)
+}
+
+pub fn evaluate_versioned(
+    source: &str,
+    code: &str,
+    modules: &BTreeMap<String, ModuleSource>,
+    limits: &Limits,
+    version: u32,
+) -> Result<Workflow> {
+    if !matches!(version, 1..=3) {
+        return Err(fail(
+            source,
+            "schema_version",
+            "unsupported declaration API version",
+        ));
+    }
     if modules.contains_key("adm") {
         return Err(fail(source, "imports", "adm is reserved"));
     }
@@ -215,14 +262,21 @@ pub fn evaluate(
     if total > limits.source_bytes {
         return Err(fail(source, "size", "source byte limit exceeded"));
     }
-    check_source(source, code, modules, None, limits)?;
+    check_source(source, code, modules, None, limits, version)?;
     for (name, module) in modules {
         let package = if module.path.ends_with("/__init__.py") {
             Some(name.clone())
         } else {
             name.rsplit_once('.').map(|(p, _)| p.to_owned())
         };
-        check_source(&module.origin, &module.source, modules, package, limits)?;
+        check_source(
+            &module.origin,
+            &module.source,
+            modules,
+            package,
+            limits,
+            version,
+        )?;
     }
     let options = CompileOptions::default();
     let runner = MontyRun::new(code.into(), source, vec![], options)
@@ -274,7 +328,7 @@ pub fn evaluate(
                 let module = if import.module == "adm" {
                     ModuleSource {
                         path: "/adm.py".into(),
-                        source: DECLARATION_API.into(),
+                        source: declaration_api(version).into(),
                         origin: "<adm>".into(),
                     }
                 } else {

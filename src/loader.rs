@@ -1,6 +1,6 @@
 use crate::{
     diagnostic::{Diagnostic, Diagnostics, Result},
-    evaluation::{DECLARATION_API, evaluate},
+    evaluation::{declaration_api, evaluate_versioned},
     model::{Limits, ResolvedFactory, SourcedWorkflow},
     sources::capture_factory,
     validation::validate_workflow_in_factory,
@@ -16,7 +16,14 @@ pub fn load_factory_with_limits(project: &Path, limits: &Limits) -> Result<Resol
     let mut workflows = BTreeMap::<String, SourcedWorkflow>::new();
     let mut errors = Vec::new();
     for (source, code) in &captured.workflow_sources {
-        match evaluate(source, code, &captured.modules, limits).and_then(|graph| {
+        match evaluate_versioned(
+            source,
+            code,
+            &captured.modules,
+            limits,
+            captured.schema_version,
+        )
+        .and_then(|graph| {
             validate_workflow_in_factory(
                 graph,
                 source,
@@ -59,8 +66,9 @@ pub fn load_factory_with_limits(project: &Path, limits: &Limits) -> Result<Resol
         skills: captured.skills,
         workflows,
         sources: captured.sources,
-        declaration_api: DECLARATION_API.into(),
+        declaration_api: declaration_api(captured.schema_version).into(),
         interpreter_version: "monty-1.5.0".into(),
         issue_trackers: captured.issue_trackers,
+        trigger_defaults: captured.trigger_defaults,
     })
 }

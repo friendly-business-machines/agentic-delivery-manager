@@ -195,6 +195,18 @@ pub struct Workflow {
     pub count_human_wait: bool,
     #[serde(default)]
     pub on_runtime_limit: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::triggers::explicit_triggers"
+    )]
+    pub triggers: Vec<crate::triggers::StartingTrigger>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::triggers::explicit_backlog"
+    )]
+    pub backlog: Option<crate::triggers::Backlog>,
 }
 impl Workflow {
     pub fn node(&self, id: &str) -> Option<&Node> {
@@ -220,6 +232,7 @@ pub struct ResolvedFactory {
     pub interpreter_version: String,
     /// Version-2 nonsecret settings; absent from the version-1 wire representation.
     pub issue_trackers: BTreeMap<String, crate::issues::TrackerConnection>,
+    pub trigger_defaults: crate::triggers::TriggerDefaults,
 }
 impl ResolvedFactory {
     pub fn canonical_bytes(&self) -> std::result::Result<Vec<u8>, serde_json::Error> {

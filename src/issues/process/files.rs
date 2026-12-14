@@ -111,6 +111,27 @@ impl NativeProcessPort {
         })
         .await
     }
+    pub async fn cancel_read(&self, epoch: &str, read: &str) -> ProcessResult<()> {
+        let ids: Vec<_> = self.active.lock()
+            .map_err(|_| ProcessError::possible(ProcessErrorKind::ScopeUnknown))?
+            .keys().filter(|id| matches!(id, NativeCallId::Discovery { epoch: e, read: r, .. } if e == epoch && r == read))
+            .cloned().collect();
+        if let Some(scope) = &self.scope {
+            for id in &ids {
+                scope.request_cancel(id);
+            }
+        }
+        let mut unresolved = false;
+        for id in ids {
+            if self.cancel(&id).await? != ScopeState::Stopped {
+                unresolved = true;
+            }
+        }
+        if unresolved {
+            return Err(ProcessError::possible(ProcessErrorKind::ScopeUnknown));
+        }
+        Ok(())
+    }
     pub async fn cancel_operation(
         &self,
         run: &str,
@@ -122,7 +143,7 @@ impl NativeProcessPort {
             .lock()
             .map_err(|_| ProcessError::possible(ProcessErrorKind::ScopeUnknown))?
             .keys()
-            .filter(|id| id.run == run && id.visit == visit && id.operation == operation)
+            .filter(|id| matches!(id, NativeCallId::Workflow { run: r, visit: v, operation: op, .. } if r == run && v == visit && op == operation))
             .cloned()
             .collect();
         if let Some(scope) = &self.scope {

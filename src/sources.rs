@@ -21,6 +21,7 @@ struct Manifest {
     workflows_dir: Option<String>,
     skills_dir: Option<String>,
     issue_trackers: Option<BTreeMap<String, TrackerConnection>>,
+    trigger_defaults: Option<crate::triggers::TriggerDefaults>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,6 +44,7 @@ pub struct CapturedFactory {
     pub schema_version: u32,
     pub name: String,
     pub issue_trackers: BTreeMap<String, TrackerConnection>,
+    pub trigger_defaults: crate::triggers::TriggerDefaults,
     pub agents: BTreeMap<String, Agent>,
     pub skills: BTreeMap<String, Skill>,
     pub sources: BTreeMap<String, String>,
@@ -298,11 +300,11 @@ pub fn capture_factory(project: &Path, limits: &Limits) -> Result<CapturedFactor
         }
         crate::diagnostic::Diagnostics::from(d)
     })?;
-    if !matches!(manifest.schema_version, 1 | 2) {
+    if !matches!(manifest.schema_version, 1..=3) {
         return Err(fail(
             ".adm/project.toml",
             "schema_version",
-            "only integer versions 1 and 2 are supported",
+            "only integer versions 1, 2 and 3 are supported",
         ));
     }
     if manifest.schema_version == 1 && manifest.issue_trackers.is_some() {
@@ -312,6 +314,14 @@ pub fn capture_factory(project: &Path, limits: &Limits) -> Result<CapturedFactor
             "tracker connections require schema_version = 2",
         ));
     }
+    if manifest.schema_version < 3 && manifest.trigger_defaults.is_some() {
+        return Err(fail(
+            ".adm/project.toml",
+            "trigger_defaults",
+            "trigger defaults require schema_version = 3",
+        ));
+    }
+    let trigger_defaults = manifest.trigger_defaults.unwrap_or_default();
     let issue_trackers = manifest.issue_trackers.unwrap_or_default();
     for (name, connection) in &issue_trackers {
         validate_connection_name(name)
@@ -585,6 +595,7 @@ pub fn capture_factory(project: &Path, limits: &Limits) -> Result<CapturedFactor
         schema_version: manifest.schema_version,
         name: manifest.name,
         issue_trackers,
+        trigger_defaults,
         agents,
         skills,
         sources: ctx.sources,

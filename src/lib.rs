@@ -13,6 +13,7 @@ pub mod model;
 pub mod run_store;
 pub mod runner;
 pub mod sources;
+pub mod triggers;
 pub mod validation;
 
 pub use loader::{load_factory, load_factory_with_limits};

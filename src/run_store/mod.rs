@@ -676,7 +676,7 @@ impl RunStore {
                 CREATE TABLE rounds(id TEXT PRIMARY KEY, fork_visit TEXT NOT NULL REFERENCES visits(id), data BLOB NOT NULL);
                 CREATE TABLE questions(id TEXT PRIMARY KEY, visit TEXT NOT NULL REFERENCES visits(id), data BLOB NOT NULL);
                 CREATE TABLE events(revision INTEGER PRIMARY KEY, kind TEXT NOT NULL);").map_err(error)?;
-            if header.format_version == 2 {
+            if matches!(header.format_version, 2 | 3) {
                 db.execute_batch("CREATE TABLE issue_operations(operation TEXT PRIMARY KEY, visit TEXT UNIQUE NOT NULL REFERENCES visits(id), data BLOB NOT NULL);
                     CREATE TABLE issue_bindings(token TEXT PRIMARY KEY, data BLOB NOT NULL);
                     CREATE TABLE issue_results(operation TEXT PRIMARY KEY, visit TEXT UNIQUE NOT NULL REFERENCES visits(id), data BLOB NOT NULL);

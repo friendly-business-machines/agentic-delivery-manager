@@ -42,6 +42,23 @@ integrated runner checks. See [provider support](issue-provider-support.md) and
 [evidence boundaries](issue-verification.md); validation itself still performs no
 native execution, credential resolution, or harness configuration.
 
+## Version-3 workflow starting triggers
+
+Version 3 adds explicitly declared manual and issue-tracker starting triggers in
+Python workflows, grouped AND/OR criteria, project backlog defaults and workflow
+overrides. Each new-format workflow needs a declared starting point; manual
+invocation is not implicitly added. Connections remain named manifest settings.
+
+The earlier declaration API and canonical wire formats remain available for
+version-1/version-2 sources and snapshots. Loading them does not insert triggers
+or enable polling. Adopting version 3 is an explicit source-format change, not
+an automatic migration of captured workflows.
+
+See [workflow starting triggers](workflow-triggers.md), the
+[definition example](../examples/trigger-workflow/README.md), and the
+[foreground library example](../examples/trigger-runner.rs). Validation remains
+offline; live integrations are composed explicitly by an embedding.
+
 ## Agents and prompts
 
 ```yaml

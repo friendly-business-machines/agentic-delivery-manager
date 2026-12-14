@@ -84,7 +84,7 @@ pub struct IssueBindingRecord {
 }
 impl IssueBindingRecord {
     pub fn validate(&self, header: &FrozenRun) -> Result<()> {
-        if header.format_version != 2 || self.context.proposal != header.proposal {
+        if !matches!(header.format_version, 2 | 3) || self.context.proposal != header.proposal {
             return Err("issue binding has an invalid run version or proposal".into());
         }
         if self.context.task.is_none() && !self.task_issues.is_empty() {
@@ -164,7 +164,7 @@ impl PreparedIssueRequest {
     }
     pub fn validate(&self, header: &FrozenRun, visit: &Visit) -> Result<()> {
         if self.schema_version != 1
-            || header.format_version != 2
+            || !matches!(header.format_version, 2 | 3)
             || self.run != header.run
             || self.visit != visit.id
             || visit.operation.as_ref() != Some(&self.operation)
@@ -190,10 +190,13 @@ impl PreparedIssueRequest {
         else {
             return Err("prepared issue request belongs to a non-issue node".into());
         };
+        let tracker = header
+            .issue_connection(tracker)
+            .ok_or("starting issue reference is unavailable")?;
         if *context == Context::Task && visit.context.task.is_none() {
             return Err("task issue request lacks task identity".into());
         }
-        if self.request.connection != *tracker || self.request.action.operation() != *operation {
+        if self.request.connection != tracker || self.request.action.operation() != *operation {
             return Err("prepared issue request changes the prescribed tracker/operation".into());
         }
         let connection = header
@@ -221,6 +224,11 @@ impl PreparedIssueRequest {
             _ => {}
         }
         match target {
+            Some(IssueTarget::Starting(_))
+                if self.request.action.target() != header.starting_issue() =>
+            {
+                return Err("prepared issue request changes its starting issue target".into());
+            }
             Some(IssueTarget::Literal(reference))
                 if self.request.action.target() != Some(reference) =>
             {

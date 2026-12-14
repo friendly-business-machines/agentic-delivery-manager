@@ -24,6 +24,8 @@ mod linear_conformance;
 pub mod linear_fixture;
 #[path = "support/http_providers.rs"]
 pub mod support;
+#[path = "support/trigger_provider_reads.rs"]
+mod trigger_reads;
 use agentic_delivery_manager::{
     issues::{process::fake::Script, *},
     runner::{issue_execution::IssueCallOutcome, ports::PortFuture},

@@ -250,9 +250,14 @@ async fn native_subcalls_share_request_limits_and_stable_run_visit_operation_ide
     let calls = scope.calls();
     assert_eq!(calls.len(), 2);
     for (sequence, call) in calls.iter().enumerate() {
-        assert_eq!(call.id.run, "run");
-        assert_eq!(call.id.visit, "visit-8");
-        assert_eq!(call.id.operation, "operation-13");
-        assert_eq!(usize::from(call.id.sequence), sequence);
+        assert_eq!(
+            call.id,
+            NativeCallId::Workflow {
+                run: "run".into(),
+                visit: "visit-8".into(),
+                operation: "operation-13".into(),
+                sequence: u16::try_from(sequence).unwrap()
+            }
+        );
     }
 }

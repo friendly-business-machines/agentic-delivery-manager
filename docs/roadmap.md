@@ -142,19 +142,52 @@ capabilities of each target before specifying an adapter.
 
 Real adapter implementation does not by itself establish that production proposal delivery is safe or fully integrated.
 
-## 3. Beads coordination — separate future proposal
+## 3. Issue-tracker workflow triggers
 
-First-class Beads reads/writes are implemented above; they do not provide a
-coordination service. Any future selection or ownership integration needs its own
-reviewed policy and remains optional to a factory, not an imposed lifecycle.
+Implemented after separate authorization in the
+[active OpenSpec change](../openspec/changes/add-factory-workflow-triggers/proposal.md),
+with review and archive pending. See [workflow starting triggers](workflow-triggers.md)
+and the [scenario checklist](trigger-scenario-coverage.md). Fake-transport evidence
+is not installed-tool/live-account compatibility or production deployment certification.
 
-- Proposal/task selection, explicit dependencies, and ready/waiting/complete distinctions.
-- Bind live Beads selection/ownership to the runner's explicit branch-local task-context port.
-- Explicit task and proposal completion at factory-prescribed steps.
-- Ownership, heartbeats, expiry, reclaim, and stop-scheduling behavior on ownership loss.
-- Lightweight execution receipts and durable history for replacement attempts.
+### First delivery: foreground library polling
 
-Do not mistake a local runner lock for a Beads ownership claim or promise distributed fencing without evidence from the selected Beads integration.
+- Every workflow needs a declared starting trigger. Add issue-tracker triggers as
+  an available option alongside explicitly declared manual invocation.
+- Define triggers and AND/OR criteria in Python workflow definitions; a match
+  starts the owning workflow. Keep named tracker connections in `project.toml`.
+  Workflows can share connections and declare triggers against multiple trackers.
+- Make the triggering issue's qualified reference available as starting input.
+  A workflow can interact with any configured tracker, not just its starting source.
+- Ignore already-matching backlog by default at every startup, including restart.
+  Workflow settings override project settings, which override ADM's built-in default.
+  When backlog processing is enabled, prior executions do not disqualify an issue.
+- After startup discovery, respond to newly observed matches, including older
+  issues becoming eligible. An unchanged match does not repeatedly activate a
+  trigger; observed departure and re-entry normally activate it again, configurable
+  in the workflow definition. Polling can miss changes between checks.
+- Preserve accepted activations and their execution identities for recovery.
+  Recovery safety is not a permanent one-issue-to-one-execution restriction or an
+  additional eligibility filter based on execution history.
+- Support explicitly supplied real tracker integrations through the foreground
+  library, with fake-transport tests and a runnable example. A functional CLI is
+  not required for this delivery.
+
+### Follow-ons: webhooks, external event intake, and further trigger types
+
+- Add tracker webhooks and external event intake as alternatives to polling,
+  respecting workflow-defined criteria and configured behavior. Retain activation
+  attribution and recovery safety without imposing issue-to-execution cardinality.
+- Support further workflow starting-trigger options beyond manual invocation and
+  issue tracking in separately reviewed changes.
+- These options do not imply a built-in detached delivery daemon.
+
+Beads is one possible tracker, not a required coordination service. Claiming work,
+completion, and handling initial or subsequent work belong to user-defined criteria
+and workflow actions: authors can use separate workflows, branches within one
+workflow, or another arrangement. No implicit claims, synchronization, closure, or
+special rerun operation is introduced. Any distributed ownership service needs its
+own reviewed proposal; a local runner lock is not a tracker ownership claim.
 
 ## 4. Repository operations and configuration updates
 

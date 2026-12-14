@@ -558,6 +558,10 @@ impl GiteaAdapter {
     }
 }
 impl TrackerAdapter for GiteaAdapter {
+    // Read futures own the HTTP exchange; no retained native process scope.
+    fn cancel_read(&self, _epoch: String, _read: String) -> PortFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
     fn provider(&self) -> Provider {
         Provider::Gitea
     }

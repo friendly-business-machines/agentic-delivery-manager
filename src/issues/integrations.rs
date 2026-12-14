@@ -1,11 +1,13 @@
 //! Explicit named adapter composition. No production adapter registry or default
 //! provider is selected; embedders supply every configured implementation.
+mod discovery;
 use super::{budget::*, classification::*, http::*, process::*, *};
 use crate::runner::{
     issue_execution::{IssueCallOutcome, IssueExecutor},
     issue_records::{PreparedIssueRequest, issue_digest},
     ports::PortFuture,
 };
+pub use discovery::{DiscoveryRead, UNSETTLED_DISCOVERY};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 #[derive(Debug, Clone)]
@@ -45,9 +47,19 @@ pub trait TrackerAdapter: Send + Sync {
     fn cancel(&self, _prepared: PreparedIssueRequest) -> PortFuture<'_, ()> {
         Box::pin(async { Ok(()) })
     }
+    fn cancel_read(&self, _epoch: String, _read: String) -> PortFuture<'_, ()> {
+        Box::pin(async { Err("discovery cancellation has no settlement evidence".into()) })
+    }
+}
+/// Provider-ready data shared by workflow visits and pre-run discovery reads.
+/// Discovery has its own native affinity and never fabricates a run or visit.
+pub struct ProviderRequest {
+    pub request: IssueRequest,
+    pub connection_fingerprint: String,
+    pub identity: NativeCallId,
 }
 pub struct TrackerContext<'a> {
-    pub prepared: &'a PreparedIssueRequest,
+    pub prepared: &'a ProviderRequest,
     pub connection: &'a TrackerConnection,
     pub credential: Option<&'a Secret>,
     pub budget: &'a OperationBudget,
@@ -202,12 +214,7 @@ impl TrackerContext<'_> {
             .budget
             .grant(role)
             .map_err(|error| ProviderFailure::Budget { operation, error })?;
-        let id = NativeCallId {
-            run: self.prepared.run.as_str().into(),
-            visit: self.prepared.visit.as_str().into(),
-            operation: self.prepared.operation.as_str().into(),
-            sequence: grant.sequence,
-        };
+        let id = self.prepared.identity.with_sequence(grant.sequence);
         let output = tokio::time::timeout_at(self.budget.deadline(), port.execute(id, args))
             .await
             .unwrap_or_else(|_| Err(ProcessError::possible(ProcessErrorKind::Deadline)))
@@ -310,10 +317,20 @@ impl IssueExecutor for TrackerIntegrations {
             };
             let budget =
                 OperationBudget::new(operation, self.limits.requests_per_operation, deadline)?;
+            let provider_request = ProviderRequest {
+                request: prepared.request.clone(),
+                connection_fingerprint: prepared.connection_fingerprint.clone(),
+                identity: NativeCallId::Workflow {
+                    run: prepared.run.to_string(),
+                    visit: prepared.visit.to_string(),
+                    operation: prepared.operation.to_string(),
+                    sequence: 0,
+                },
+            };
             let outcome = tokio::time::timeout_at(
                 deadline,
                 binding.adapter.call(TrackerContext {
-                    prepared,
+                    prepared: &provider_request,
                     connection,
                     credential,
                     budget: &budget,

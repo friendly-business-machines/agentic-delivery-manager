@@ -2,7 +2,7 @@
 
 A Rust CLI/TUI project for repository-defined agentic delivery workflows.
 
-**Current CLI: offline factory validation.** The Rust library provides a Tokio runner, durable SQLite state, explicit Pi/command/human adapters, and direct issue adapters for Backlog.md, Beads, GitHub Issues, Linear, GitLab Issues, and Gitea Issues. All six trackers pass fake-transport conformance; installed-tool/live-account compatibility is unverified. A bounded Pi OpenAI-subscription smoke observed completion at low thinking; cancellation remains inconclusive and deployment remains uncertified. Distributed coordination, repository worktrees, and the TUI remain separate work; there is no `adm run` or `adm issue` command.
+**Current CLI: offline factory validation.** The Rust library provides a Tokio runner, durable SQLite state, explicit Pi/command/human adapters, and direct issue adapters for Backlog.md, Beads, GitHub Issues, Linear, GitLab Issues, and Gitea Issues. The foreground library also supports declared manual and issue-tracker starts, AND/OR matching, configurable backlog/re-entry behavior, and durable activation recovery. All six trackers pass fake-transport conformance; installed-tool/live-account compatibility is unverified. A bounded Pi OpenAI-subscription smoke observed completion at low thinking; cancellation remains inconclusive and deployment remains uncertified. Distributed coordination, repository worktrees, and the TUI remain separate work; there is no `adm run` or `adm issue` command.
 
 ## Try the validator
 
@@ -46,6 +46,12 @@ The validator supports agent, command, human-input, and terminal declarations; v
 Skills are discovered automatically but must be listed on each agent. Selected bundles and prompts are captured into the resolved factory with deterministic serialization and a content fingerprint. This does not invoke skills or grant permissions.
 
 See [factory configuration](docs/factory-configuration.md), [workflow definitions](docs/workflow-definitions.md), and the [scenario coverage checklist](docs/scenario-coverage.md).
+
+Version 3 adds explicit workflow starting-trigger declarations: manual invocation
+and issue-tracker triggers with grouped AND/OR criteria and backlog settings.
+See [workflow starting triggers](docs/workflow-triggers.md) and the
+[offline definition example](examples/trigger-workflow/.adm/workflows/delivery.py).
+Earlier source formats and frozen snapshots retain their legacy contracts.
 
 ## Runner library
 
@@ -95,7 +101,7 @@ Definition loading exposes no host filesystem, environment, network, Beads, shel
 
 **Interpreter memory is intentionally uncapped.** Even package-free Python can allocate large lists or strings. These limits are not OOM/crash isolation, an OS sandbox, or a hard compilation timeout. Definition code should be reviewed before use.
 
-A structurally valid factory is not proof that it can run or that its commands are safe. There is currently no `adm run`, automatic issue pickup, production status frontend, automatic agent-session service, claim heartbeat, or delivery daemon.
+A structurally valid factory is not proof that it can run or that its commands are safe. The explicit foreground library can poll configured issue triggers; validation alone never activates it. There is currently no `adm run`, production status frontend, automatic agent-session service, claim heartbeat, or delivery daemon.
 
 ## Development
 

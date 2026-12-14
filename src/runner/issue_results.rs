@@ -235,7 +235,7 @@ impl IssueResultRecord {
         else {
             return Err("issue result belongs to another node kind".into());
         };
-        if header.format_version != 2
+        if !matches!(header.format_version, 2 | 3)
             || receipt.schema_version != 1
             || receipt.run != header.run
             || receipt.visit != visit.id
@@ -280,6 +280,7 @@ impl IssueResultRecord {
         } else if prepared.is_none() {
             return Err("provider result has no prepared request".into());
         }
+        let tracker = header.issue_connection(tracker).unwrap_or(tracker);
         let target = prepared.and_then(|p| p.request.action.target());
         let primary = |reference: &IssueRef| -> Result<()> {
             super::issue_records::validate_reference(header, tracker, reference, true)?;

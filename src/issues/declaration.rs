@@ -14,7 +14,14 @@ pub struct ContextTarget {
 pub enum IssueTarget {
     Context(ContextTarget),
     Literal(IssueRef),
+    Starting(StartingIssueTarget),
 }
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartingIssueTarget {
+    pub starting_issue: bool,
+}
+pub const STARTING_CONNECTION: &str = "@starting";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -230,7 +237,21 @@ pub fn validate_issue_declaration(node: &Node) -> ContractResult<()> {
     else {
         return Ok(());
     };
-    validate_connection_name(tracker)?;
+    let starting = matches!(
+        target,
+        Some(IssueTarget::Starting(StartingIssueTarget {
+            starting_issue: true
+        }))
+    );
+    if starting {
+        if tracker != STARTING_CONNECTION {
+            return Err(
+                "starting issue target must explicitly select its source connection".into(),
+            );
+        }
+    } else {
+        validate_connection_name(tracker)?;
+    }
     if arguments.is_some() && request_file.is_some() {
         return Err("arguments and request_file are mutually exclusive".into());
     }
@@ -249,11 +270,18 @@ pub fn validate_issue_declaration(node: &Node) -> ContractResult<()> {
                 return Err("current-task issue target requires task context".into());
             }
             IssueTarget::Context(_) => {}
+            IssueTarget::Starting(selector) => {
+                if !selector.starting_issue {
+                    return Err("starting_issue selector must be true".into());
+                }
+            }
         }
     }
     if request_file.is_none() {
         let args = IssueArguments::decode(*operation, arguments.clone().unwrap_or_default())?;
-        args.validate(tracker)?;
+        if !starting {
+            args.validate(tracker)?;
+        }
         if args.requires_target() != target.is_some() {
             return Err("operation target is missing or forbidden".into());
         }

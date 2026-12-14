@@ -1,0 +1,18 @@
+schema_version = 3
+name = "workflow-starting-triggers"
+
+[trigger_defaults]
+backlog = "ignore"
+
+[issue_trackers.github]
+provider = "github"
+api_base = "https://api.github.com"
+repository = "example/project"
+credential_env = "ADM_GITHUB_TOKEN"
+
+[issue_trackers.linear]
+provider = "linear"
+api_base = "https://api.linear.app/graphql"
+team = "00000000-0000-4000-8000-000000000001"
+authentication = "api_key"
+credential_env = "ADM_LINEAR_TOKEN"

@@ -293,6 +293,8 @@ async fn new_v2_store_roundtrips_real_signal_facts_through_runner_history() {
         max_runtime_seconds: None,
         count_human_wait: false,
         on_runtime_limit: None,
+        triggers: vec![],
+        backlog: None,
     };
     let factory = Arc::make_mut(&mut legacy.factory);
     factory.workflows.clear();

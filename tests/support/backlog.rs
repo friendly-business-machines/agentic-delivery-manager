@@ -26,6 +26,9 @@ pub struct Fixture {
 }
 impl Fixture {
     pub fn new(config: &str) -> Self {
+        Self::with_stop_on_cancel(config, true)
+    }
+    pub fn with_stop_on_cancel(config: &str, stop_on_cancel: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("tracker/backlog/tasks")).unwrap();
         std::fs::write(root.path().join("tracker/backlog/config.yml"), config).unwrap();
@@ -33,7 +36,10 @@ impl Fixture {
             root: "tracker".into(),
             executable: Some("explicit-backlog".into()),
         };
-        let scope = Arc::new(FakeProcessScope::new(Containment::TrackedDescendants, true));
+        let scope = Arc::new(FakeProcessScope::new(
+            Containment::TrackedDescendants,
+            stop_on_cancel,
+        ));
         let port = Arc::new(
             NativeProcessPort::new(
                 &connection,

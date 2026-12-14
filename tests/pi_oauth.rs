@@ -162,6 +162,8 @@ async fn low_oauth_profile_materializes_only_access_enforces_policy_and_scrubs_a
                     max_runtime_seconds: None,
                     count_human_wait: false,
                     on_runtime_limit: None,
+                    triggers: vec![],
+                    backlog: None,
                 },
                 FakeContexts::default(),
             )

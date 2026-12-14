@@ -5,7 +5,7 @@ use agentic_delivery_manager::issues::{
 use cap_std::{ambient_authority, fs::Dir};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 fn id(sequence: u16) -> NativeCallId {
-    NativeCallId {
+    NativeCallId::Workflow {
         run: "run".into(),
         visit: "visit-2".into(),
         operation: "operation-3".into(),

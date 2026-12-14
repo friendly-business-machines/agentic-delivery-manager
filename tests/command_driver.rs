@@ -54,6 +54,8 @@ fn graph(argv: Vec<String>) -> (Workflow, FakeContexts) {
             max_runtime_seconds: None,
             count_human_wait: false,
             on_runtime_limit: None,
+            triggers: vec![],
+            backlog: None,
         },
         FakeContexts::default(),
     )

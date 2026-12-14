@@ -136,6 +136,14 @@ impl TrackerAdapter for BeadsAdapter {
     fn call<'a>(&'a self, ctx: TrackerContext<'a>) -> PortFuture<'a, IssueCallOutcome> {
         Box::pin(async move { Ok(self.execute(&ctx).await.unwrap_or_else(|e| e)) })
     }
+    fn cancel_read(&self, epoch: String, read: String) -> PortFuture<'_, ()> {
+        Box::pin(async move {
+            self.port
+                .cancel_read(&epoch, &read)
+                .await
+                .map_err(|_| "Beads read cancellation is unresolved".into())
+        })
+    }
     fn cancel(&self, prepared: PreparedIssueRequest) -> PortFuture<'_, ()> {
         Box::pin(async move {
             self.port

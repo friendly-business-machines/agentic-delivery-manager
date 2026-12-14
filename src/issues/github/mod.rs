@@ -431,6 +431,11 @@ impl GithubAdapter {
     }
 }
 impl TrackerAdapter for GithubAdapter {
+    // Read futures own the HTTP exchange; there is no retained native process scope.
+    // This does not attest remote provider-side cancellation.
+    fn cancel_read(&self, _epoch: String, _read: String) -> PortFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
     fn provider(&self) -> Provider {
         Provider::Github
     }

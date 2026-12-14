@@ -111,6 +111,13 @@ fn multiple_named_trackers_resolve_to_their_declared_issue_nodes_without_live_bi
 #[cfg(unix)]
 #[test]
 fn issue_factory_validation_has_no_process_network_or_state_side_effects() {
+    for version in [2, 3] {
+        check_offline_validation(version);
+    }
+}
+
+#[cfg(unix)]
+fn check_offline_validation(version: u32) {
     use std::os::unix::fs::PermissionsExt;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
@@ -135,6 +142,16 @@ fn issue_factory_validation_has_no_process_network_or_state_side_effects() {
         }
     });
     let root = project(&endpoint);
+    if version == 3 {
+        let path = root.path().join(".adm/project.toml");
+        let manifest = fs::read_to_string(&path)
+            .unwrap()
+            .replace("schema_version=2", "schema_version=3");
+        fs::write(path, manifest).unwrap();
+        let code = CODE.replace("from adm import workflow, issue, terminal, route", "from adm import workflow, issue, terminal, route, manual_trigger, issue_trigger, label")
+            .replace("workflow('offline','backlog',nodes,routes)", "workflow('offline','backlog',nodes,routes,triggers=[manual_trigger('operator'),issue_trigger('ready','github',label('ready'))])");
+        put(root.path(), ".adm/workflows/main.py", &code);
+    }
     let home = tempfile::tempdir().unwrap();
     let guards = tempfile::tempdir().unwrap();
     let sentinel = root.path().join("UNEXPECTED_EXECUTION");

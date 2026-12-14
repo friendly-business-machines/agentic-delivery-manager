@@ -15,15 +15,51 @@ use std::{
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct NativeCallId {
-    pub run: String,
-    pub visit: String,
-    pub operation: String,
-    pub sequence: u16,
+pub enum NativeCallId {
+    Workflow {
+        run: String,
+        visit: String,
+        operation: String,
+        sequence: u16,
+    },
+    Discovery {
+        epoch: String,
+        read: String,
+        sequence: u16,
+    },
 }
 impl NativeCallId {
+    pub fn with_sequence(&self, sequence: u16) -> Self {
+        match self {
+            Self::Workflow {
+                run,
+                visit,
+                operation,
+                ..
+            } => Self::Workflow {
+                run: run.clone(),
+                visit: visit.clone(),
+                operation: operation.clone(),
+                sequence,
+            },
+            Self::Discovery { epoch, read, .. } => Self::Discovery {
+                epoch: epoch.clone(),
+                read: read.clone(),
+                sequence,
+            },
+        }
+    }
     fn validate(&self) -> ProcessResult<()> {
-        if [&self.run, &self.visit, &self.operation]
+        let parts: Vec<&str> = match self {
+            Self::Workflow {
+                run,
+                visit,
+                operation,
+                ..
+            } => vec![run, visit, operation],
+            Self::Discovery { epoch, read, .. } => vec![epoch, read],
+        };
+        if parts
             .iter()
             .any(|s| s.is_empty() || s.len() > 256 || s.contains('\0'))
         {

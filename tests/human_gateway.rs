@@ -89,6 +89,8 @@ fn workflow(parallel: bool, count_wait: bool) -> Workflow {
         max_runtime_seconds: Some(10),
         count_human_wait: count_wait,
         on_runtime_limit: None,
+        triggers: vec![],
+        backlog: None,
     }
 }
 impl Test {

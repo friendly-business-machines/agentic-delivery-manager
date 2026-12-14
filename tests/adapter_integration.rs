@@ -115,6 +115,8 @@ fn graph(_: &Path, binary: &Path) -> (Workflow, FakeContexts) {
         max_runtime_seconds: Some(5),
         count_human_wait: false,
         on_runtime_limit: Some("budget".into()),
+        triggers: vec![],
+        backlog: None,
     };
     let contexts = FakeContexts::default();
     contexts.bind("select", vec![], Some(TaskId::new("task-a").unwrap()));

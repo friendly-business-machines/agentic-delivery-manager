@@ -59,6 +59,9 @@ pub(crate) async fn prepare(
     else {
         return Err("issue preparation requires an issue node".into());
     };
+    let Some(tracker) = header.issue_connection(tracker) else {
+        return Ok(IssuePreparation::Waiting);
+    };
     if input.prepared.is_none()
         && let Some(IssueTarget::Context(selector)) = target
         && input
@@ -136,6 +139,9 @@ fn finish(
     else {
         return Err("not an issue node".into());
     };
+    let Some(tracker) = header.issue_connection(tracker) else {
+        return Ok(IssuePreparation::Waiting);
+    };
     let connection = header
         .factory
         .issue_trackers
@@ -195,6 +201,7 @@ fn finish(
         };
         let target = match target {
             Some(IssueTarget::Literal(reference)) => Some(reference.clone()),
+            Some(IssueTarget::Starting(_)) => header.starting_issue().cloned(),
             Some(IssueTarget::Context(selector)) => match input
                 .binding
                 .as_ref()
@@ -229,7 +236,7 @@ fn finish(
         };
         let request = IssueRequest {
             schema_version: ISSUE_CONTRACT_VERSION,
-            connection: tracker.clone(),
+            connection: tracker.to_owned(),
             action,
         };
         if serde_json::to_vec(&request)
