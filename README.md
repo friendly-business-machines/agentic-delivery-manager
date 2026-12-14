@@ -1,8 +1,20 @@
 # agentic-delivery-manager
 
-A Rust CLI/TUI project for repository-defined agentic delivery workflows.
+**Define agentic delivery workflows in your repository. Validate them offline.**
 
-**Current CLI: offline factory validation.** The Rust library provides a Tokio runner, durable SQLite state, explicit Pi/command/human adapters, and direct issue adapters for Backlog.md, Beads, GitHub Issues, Linear, GitLab Issues, and Gitea Issues. The foreground library also supports declared manual and issue-tracker starts, AND/OR matching, configurable backlog/re-entry behavior, and durable activation recovery. All six trackers pass fake-transport conformance; installed-tool/live-account compatibility is unverified. A bounded Pi OpenAI-subscription smoke observed completion at low thinking; cancellation remains inconclusive and deployment remains uncertified. Distributed coordination, repository worktrees, and the TUI remain separate work; there is no `adm run` or `adm issue` command.
+Agentic Delivery Manager (ADM) is a Rust CLI and library for repository-defined delivery factories, with a TUI planned.
+
+[Documentation](https://friendly-business-machines.github.io/agentic-delivery-manager/) · [Quick start](#try-the-validator) · [Factory configuration](docs/factory-configuration.md) · [Roadmap](docs/roadmap.md)
+
+### At a glance
+
+- **CLI today:** offline factory validation; there is no `adm run` or `adm issue` command.
+- **Library:** Tokio runner, durable SQLite state, explicit Pi/command/human adapters, and direct adapters for Backlog.md, Beads, GitHub Issues, Linear, GitLab Issues, and Gitea Issues.
+- **Workflow starts:** declared manual and issue-tracker triggers, AND/OR matching, configurable backlog/re-entry behavior, and durable activation recovery.
+- **Evidence, not certification:** all six trackers pass fake-transport conformance; installed-tool/live-account compatibility is unverified. A bounded Pi OpenAI-subscription smoke observed completion at low thinking; cancellation remains inconclusive and deployment remains uncertified.
+- **Still separate work:** distributed coordination, repository worktrees, and the TUI.
+
+See [safety and scope](#safety-and-scope) before using definitions.
 
 ## Try the validator
 
@@ -102,6 +114,24 @@ Definition loading exposes no host filesystem, environment, network, Beads, shel
 **Interpreter memory is intentionally uncapped.** Even package-free Python can allocate large lists or strings. These limits are not OOM/crash isolation, an OS sandbox, or a hard compilation timeout. Definition code should be reviewed before use.
 
 A structurally valid factory is not proof that it can run or that its commands are safe. The explicit foreground library can poll configured issue triggers; validation alone never activates it. There is currently no `adm run`, production status frontend, automatic agent-session service, claim heartbeat, or delivery daemon.
+
+## Documentation development
+
+The documentation site uses [Zensical](https://zensical.org/). With [uv](https://docs.astral.sh/uv/) and Python installed, create an isolated environment and preview it from the repository root:
+
+```sh
+uv venv .venv
+uv pip install --python .venv/bin/python -r requirements-docs.txt
+.venv/bin/zensical serve
+```
+
+Open the local URL printed by the server. To build the static site into `site/` instead, run:
+
+```sh
+.venv/bin/zensical build --clean
+```
+
+GitHub Actions builds pull requests and deploys pushes to `main` (or manual runs on `main`) to [GitHub Pages](https://friendly-business-machines.github.io/agentic-delivery-manager/). A repository administrator must select **Settings → Pages → Build and deployment → Source → GitHub Actions** before the first deployment. A successful local build does not confirm that Pages is enabled or deployed.
 
 ## Development
 

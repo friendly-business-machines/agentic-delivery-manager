@@ -4,7 +4,7 @@
 `pi::driver::PiDriver` composes durable sessions/inputs/continuations, bounded RPC
 and joint lifecycle evidence. The command adapter and library human gateway are implemented.
 Integrated replacement and pressure/fault coverage and offline verification pass.
-The [execution-adapter change](../openspec/changes/archive/2026-12-13-add-execution-adapters/proposal.md)
+The [execution-adapter change](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/changes/archive/2026-12-13-add-execution-adapters/proposal.md)
 is archived; archival does not publish the code or certify deployment.
 The validator remains
 offline, existing execution fakes remain inert, and there is no `adm run` command.
@@ -177,7 +177,7 @@ is not deployment certification. See the smoke record for actual findings.
 ## Literal command driver
 
 `command::CommandDriver` implements the initial `literal-argv-v1` Linux profile.
-Its [inert compiling example](../examples/explicit_command_adapter.rs) registers
+Its [inert compiling example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/explicit_command_adapter.rs) registers
 commands with the same explicit journal, configured preparation and conformant scope.
 Use whole-workflow `prepare_live` and `ServicePort`, not a raw driver as a launcher.
 A separate operator `command_execution` grant, approved executable digest, cwd
@@ -246,7 +246,7 @@ Dropping an idle gateway or absent input leaves unanswered questions pending whi
 independent siblings can finish. Human-only/overlapping-work runtime accounting is
 still the runner's policy; this library adds no timer or interpretation of waiting.
 
-The [compiling embedding example](../examples/human_gateway.rs) accepts the caller's
+The [compiling embedding example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/human_gateway.rs) accepts the caller's
 explicit operator selection. It supplies no full interactive frontend, native
 harness permission/question UI, TUI, Beads integration or `adm run` command. Native
 permission escalation remains denied/unsupported by the execution authority profile.
@@ -324,7 +324,7 @@ example `cargo` dispatching through `rustup`) rather than changing argv-zero bas
 semantics by canonicalizing the alias away. The scope provider remains responsible
 for validating identities at physical launch, not merely trusting earlier preflight.
 
-The [compiling library example](../examples/explicit_live_preparation.rs) takes
+The [compiling library example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/explicit_live_preparation.rs) takes
 operator-supplied registry construction, authority/environment preparation, host
 identity approvals, journal and scope. It materializes captured resources, binds
 that context, preflights the whole graph, then wraps the result in the owned service.
@@ -403,7 +403,7 @@ shadowed skills and all extension/template commands, and checks files again. Eve
 expected name must point to its exact captured `SKILL.md` with explicit CLI,
 temporary, top-level provenance; user/project/package origins are not filtered out
 silently. Its result is tied to the native scope reference and selection digest,
-not a workflow outcome or quiescence proof. The [1.6.1 fixture provenance](../tests/fixtures/pi/1.6.1/README.md)
+not a workflow outcome or quiescence proof. The [1.6.1 fixture provenance](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/tests/fixtures/pi/1.6.1/README.md)
 records inspected source hashes. These helpers alone are not a dispatchable or
 certified deployment; the concrete driver composes them as described below.
 
@@ -542,11 +542,11 @@ generation authority before exposing native controls; an unbound lookup is refus
 `NativeControl` constructors must bind their supplied record, never look up a newer
 attempt by key after deferral.
 
-The adversarial [affinity tests](../tests/adapter_control_affinity.rs) exercise owned
+The adversarial [affinity tests](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/tests/adapter_control_affinity.rs) exercise owned
 service-to-scope handoff, same-epoch generation replacement, and writer replacement,
 asserting **no callbacks** before stale rejection and no closure of the replacement's
 ticket. Their replacement scopes are synthetic metadata, not a launched model or
-certification of Pi continuation. Concrete [driver tests](../tests/pi_driver.rs)
+certification of Pi continuation. Concrete [driver tests](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/tests/pi_driver.rs)
 also exercise real fixture children, single-slot sequential task reuse, a replaced
 paused controller, explicit continuation in the same visit/session and a delayed
 old control while the replacement child is active.
@@ -671,7 +671,7 @@ quiescence. RPC close reports native process/transport facts, not scope-wide
 quiescence. Dropping `ServiceOwner` schedules best-effort shutdown only when a Tokio
 runtime remains; awaiting `close` is the supported explicit shutdown path. Releasing
 local locks, dropping a child/client, or aborting a future is never a stop proof.
-The compiled [service module example](../src/adapters/service.rs) gathers runner,
+The compiled [service module example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/src/adapters/service.rs) gathers runner,
 backend and local-release results separately, including failure paths. Release
 remaining native clients and journal owners after unresolved work is reported.
 Native-driver host cleanup is broader than an old controller call: it still closes
@@ -704,7 +704,7 @@ cargo test --doc
 ```
 
 These tests need neither a harness installation nor credentials and do not prompt a
-model. Transport tests compile a std-only Rust [executable fixture](../tests/fixtures/protocol/README.md)
+model. Transport tests compile a std-only Rust [executable fixture](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/tests/fixtures/protocol/README.md)
 with cleared child environment. Lifecycle fixtures deterministically model native
 and scope observations; they do not certify a production provider's descendant or
 host-isolation machinery. A future live smoke check requires explicit opt-in and a real deployment

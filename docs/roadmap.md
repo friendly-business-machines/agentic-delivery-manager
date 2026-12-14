@@ -11,14 +11,14 @@ Delivered in commit `0c7fd69` and archived as `define-factory-configuration`:
 - Graph validation, pure decisions, deterministic snapshots, and fingerprints.
 - Offline validation CLI, documentation, example factory, and regression tests.
 
-That first slice is not a delivery executor. Its completed contracts live in [factory configuration](../openspec/specs/factory-configuration/spec.md) and [workflow definition](../openspec/specs/workflow-definition/spec.md).
+That first slice is not a delivery executor. Its completed contracts live in [factory configuration](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/specs/factory-configuration/spec.md) and [workflow definition](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/specs/workflow-definition/spec.md).
 
 ## 1. Rust delivery runner and durable local state — implemented, verified, archived
 
-Archived as [2026-12-12-add-delivery-runner](../openspec/changes/archive/2026-12-12-add-delivery-runner/)
+Archived as [2026-12-12-add-delivery-runner](https://github.com/friendly-business-machines/agentic-delivery-manager/tree/main/openspec/changes/archive/2026-12-12-add-delivery-runner/)
 after separately authorized implementation, verification, and correction of both critical
-stop/recovery findings. All 28 tasks are complete; the new [delivery execution](../openspec/specs/delivery-execution/spec.md)
-and [local run state](../openspec/specs/local-run-state/spec.md) contracts are synced.
+stop/recovery findings. All 28 tasks are complete; the new [delivery execution](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/specs/delivery-execution/spec.md)
+and [local run state](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/specs/local-run-state/spec.md) contracts are synced.
 
 Implemented execution-state contract:
 
@@ -71,7 +71,7 @@ retroactively attributed to the earlier timer-policy confirmation.
 
 ## First-class issue integrations — implemented and archived
 
-[add-issue-tracker-integrations](../openspec/changes/archive/2026-12-13-add-issue-tracker-integrations/)
+[add-issue-tracker-integrations](https://github.com/friendly-business-machines/agentic-delivery-manager/tree/main/openspec/changes/archive/2026-12-13-add-issue-tracker-integrations/)
 supplies frozen version-2 named connections, inert issue nodes, and direct Rust
 adapters for Backlog.md, Beads, GitHub Issues, Linear, GitLab Issues and Gitea Issues.
 All six pass one fake-only lifecycle suite and all 65 scenarios have executable
@@ -90,8 +90,8 @@ their combination does not certify production delivery or distributed ownership.
 
 ## 2. Execution adapters — implemented and archived
 
-Archived change: [add-execution-adapters](../openspec/changes/archive/2026-12-13-add-execution-adapters/proposal.md),
-with a [ten-harness research matrix](../openspec/changes/archive/2026-12-13-add-execution-adapters/research.md).
+Archived change: [add-execution-adapters](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/changes/archive/2026-12-13-add-execution-adapters/proposal.md),
+with a [ten-harness research matrix](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/changes/archive/2026-12-13-add-execution-adapters/research.md).
 Implementation was separately authorized. The first batch targets shared adapter
 contracts, Pi RPC, real commands, and a library human-question gateway; the other
 nine harnesses remain explicit follow-on targets. The [explicit library adapters](execution-adapters.md)
@@ -145,8 +145,8 @@ Real adapter implementation does not by itself establish that production proposa
 ## 3. Issue-tracker workflow triggers
 
 Implemented after separate authorization in the
-[active OpenSpec change](../openspec/changes/add-factory-workflow-triggers/proposal.md),
-with review and archive pending. See [workflow starting triggers](workflow-triggers.md)
+[archived OpenSpec change](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/changes/archive/2026-12-14-add-factory-workflow-triggers/proposal.md),
+now reviewed and archived. See [workflow starting triggers](workflow-triggers.md)
 and the [scenario checklist](trigger-scenario-coverage.md). Fake-transport evidence
 is not installed-tool/live-account compatibility or production deployment certification.
 
@@ -208,4 +208,4 @@ Preserve evidence and uncertainty when work is interrupted; cancellation cannot 
 
 Python defines; Rust executes. No Python delivery scheduler or retained interpreter continuation. Agents cannot invent graph edges. Every parallel section rejoins before normal execution leaves it. Repository files and tracker records are the cross-node handoff convention, not generic node-output expression schemas. Issue bindings are explicit; query results do not select or claim tasks. Successful workflow endpoints are factory-defined, not necessarily a merge or issue closure.
 
-The fuller agreed contract is preserved in the [first change's archived design](../openspec/changes/archive/2026-12-12-define-factory-configuration/design.md), especially sections 7–8. New proposals must distinguish these agreed constraints from their own proposed interfaces and unresolved choices.
+The fuller agreed contract is preserved in the [first change's archived design](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/openspec/changes/archive/2026-12-12-define-factory-configuration/design.md), especially sections 7–8. New proposals must distinguish these agreed constraints from their own proposed interfaces and unresolved choices.

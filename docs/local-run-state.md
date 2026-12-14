@@ -1,7 +1,7 @@
 # Local run state
 
 The store and coordinator pass fake-driven graph, clock, stop, same-environment
-recovery, and integrated acceptance tests. The [change is archived](../openspec/changes/archive/2026-12-12-add-delivery-runner/)
+recovery, and integrated acceptance tests. The [change is archived](https://github.com/friendly-business-machines/agentic-delivery-manager/tree/main/openspec/changes/archive/2026-12-12-add-delivery-runner/)
 after verification and stop/recovery corrections. There is no production delivery CLI.
 The explicitly constructed [live adapter library](execution-adapters.md) and
 [issue integrations](issue-tracker-operations.md) remain distinct injected

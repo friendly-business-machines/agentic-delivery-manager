@@ -17,8 +17,8 @@ cargo run --example issue-runner
 cargo test --example issue-runner
 ```
 
-[`examples/issue-runner.rs`](../examples/issue-runner.rs) loads the existing
-[first-class workflow](../examples/issue-workflow/.adm/workflows/review.py), uses
+[`examples/issue-runner.rs`](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/issue-runner.rs) loads the existing
+[first-class workflow](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/issue-workflow/.adm/workflows/review.py), uses
 private temporary state/workspace directories, and constructs:
 
 1. `FrozenRun` with explicit run, opaque proposal, project, and environment IDs.

@@ -1,6 +1,6 @@
 # Delivery runner library
 
-Implemented and acceptance-tested in [add-delivery-runner](../openspec/changes/archive/2026-12-12-add-delivery-runner/),
+Implemented and acceptance-tested in [add-delivery-runner](https://github.com/friendly-business-machines/agentic-delivery-manager/tree/main/openspec/changes/archive/2026-12-12-add-delivery-runner/),
 archived after verification and correction of its stop/recovery findings. There is no
 `adm run` command and no production harness, command, or interactive human adapter.
 Factory validation does not construct a runner or open a run database.

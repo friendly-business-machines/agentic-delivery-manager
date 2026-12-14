@@ -1,0 +1,45 @@
+[project]
+site_name = "Agentic Delivery Manager"
+site_description = "Repository-defined agentic delivery workflows"
+site_url = "https://friendly-business-machines.github.io/agentic-delivery-manager/"
+repo_url = "https://github.com/friendly-business-machines/agentic-delivery-manager"
+repo_name = "friendly-business-machines/agentic-delivery-manager"
+nav = [
+  { "Home" = "index.md" },
+  { "Factory" = [
+    { "Configuration" = "factory-configuration.md" },
+    { "Workflow definitions" = "workflow-definitions.md" },
+    { "Starting triggers" = "workflow-triggers.md" },
+    { "Definition coverage" = "scenario-coverage.md" },
+    { "Trigger coverage" = "trigger-scenario-coverage.md" },
+    { "Trigger verification" = "trigger-verification.md" },
+  ] },
+  { "Execution" = [
+    { "Delivery runner" = "delivery-runner.md" },
+    { "Local run state" = "local-run-state.md" },
+    { "Execution adapters" = "execution-adapters.md" },
+    { "Pi profile smoke" = "pi-profile-smoke.md" },
+    { "Runner coverage" = "runner-scenario-coverage.md" },
+    { "Adapter coverage" = "adapter-scenario-coverage.md" },
+  ] },
+  { "Issue trackers" = [
+    { "Operations" = "issue-tracker-operations.md" },
+    { "Provider support" = "issue-provider-support.md" },
+    { "Library construction" = "issue-runner-library.md" },
+    { "Safety" = "issue-provider-safety.md" },
+    { "Backlog.md" = "issue-backlog-md.md" },
+    { "Beads" = "issue-beads.md" },
+    { "GitHub" = "issue-github.md" },
+    { "GitLab" = "issue-gitlab.md" },
+    { "Gitea" = "issue-gitea.md" },
+    { "Linear" = "issue-linear.md" },
+    { "HTTP transport" = "issue-http-transport.md" },
+    { "Native processes" = "issue-native-process.md" },
+    { "Verification" = "issue-verification.md" },
+    { "Scenario coverage" = "issue-scenario-coverage.md" },
+  ] },
+  { "Roadmap" = "roadmap.md" },
+]
+
+[project.theme]
+features = ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"]

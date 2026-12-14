@@ -59,7 +59,7 @@ issue(id, tracker, operation, target=None, arguments=None,
 
 All applicable outcome routes are required, even if one provider rarely returns a
 particular outcome. Only `list`, `comments_list`, and `relations_list` add `empty`.
-The [complete example](../examples/issue-workflow/README.md) validates offline:
+The [complete example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/issue-workflow/README.md) validates offline:
 
 ```sh
 cargo run -- factory validate --project examples/issue-workflow
@@ -241,7 +241,7 @@ and [provider safety](issue-provider-safety.md).
   an API change can have a new fingerprint; this never changes a saved snapshot's
   original captured bytes or fingerprint.
 
-The genuine [legacy fixtures](../tests/fixtures/issue-legacy-v1/README.md) were
+The genuine [legacy fixtures](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/tests/fixtures/issue-legacy-v1/README.md) were
 produced by the original committed implementation, not by the new serializer.
 They preserve an example factory, SQLite snapshot, pending human question, and
 command history. Recovery tests prove the completed command is not run again.

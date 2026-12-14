@@ -91,7 +91,7 @@ The library's `decisions` module has no I/O: `resolve_outcome`, `command_outcome
 
 ## Examples and coverage
 
-See [`examples/proposal-factory`](../examples/proposal-factory) for a validated Python workflow with helper imports, an ordinary task loop, parallel tests/review, explicit integration/status nodes, human choices, selected skills, and scoped rework limits. Its checked `expected.json` records graph/availability contract facts; it does not claim delivery actually ran.
+See [`examples/proposal-factory`](https://github.com/friendly-business-machines/agentic-delivery-manager/tree/main/examples/proposal-factory) for a validated Python workflow with helper imports, an ordinary task loop, parallel tests/review, explicit integration/status nodes, human choices, selected skills, and scoped rework limits. Its checked `expected.json` records graph/availability contract facts; it does not claim delivery actually ran.
 
 [Definition coverage](scenario-coverage.md) maps the original first-slice scenarios.
 The [runner](delivery-runner.md) and [first-class issue integrations](issue-tracker-operations.md)

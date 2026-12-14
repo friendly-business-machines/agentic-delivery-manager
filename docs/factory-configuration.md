@@ -36,7 +36,7 @@ changing their contract. Existing saved version-1 snapshots retain their origina
 canonical bytes and fingerprints.
 
 See [issue-tracker operations](issue-tracker-operations.md) for exact settings and
-input schemas and [the version-2 example](../examples/issue-workflow/README.md).
+input schemas and [the version-2 example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/issue-workflow/README.md).
 Direct issue execution and all six provider adapters pass fake conformance and
 integrated runner checks. See [provider support](issue-provider-support.md) and
 [evidence boundaries](issue-verification.md); validation itself still performs no
@@ -55,8 +55,8 @@ or enable polling. Adopting version 3 is an explicit source-format change, not
 an automatic migration of captured workflows.
 
 See [workflow starting triggers](workflow-triggers.md), the
-[definition example](../examples/trigger-workflow/README.md), and the
-[foreground library example](../examples/trigger-runner.rs). Validation remains
+[definition example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/trigger-workflow/README.md), and the
+[foreground library example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/trigger-runner.rs). Validation remains
 offline; live integrations are composed explicitly by an embedding.
 
 ## Agents and prompts

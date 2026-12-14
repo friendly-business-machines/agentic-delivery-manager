@@ -110,7 +110,7 @@ supplied, that step waits without guessing or calling a provider.
 
 ## Foreground library construction
 
-The complete compiling [foreground example](../examples/trigger-runner.rs) composes:
+The complete compiling [foreground example](https://github.com/friendly-business-machines/agentic-delivery-manager/blob/main/examples/trigger-runner.rs) composes:
 
 1. A version-3 frozen factory and explicitly initialized or reopened `Catalog`.
 2. `IntegratedReader` with named `TrackerIntegrations`, credential resolver and
